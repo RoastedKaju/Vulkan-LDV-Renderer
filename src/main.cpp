@@ -1,0 +1,134 @@
+#include <iostream>
+#include <vector>
+#include <memory>
+
+#define GLFW_INCLUDE_VULKAN
+#include <GLFW/glfw3.h>
+#include <glm/glm.hpp>
+
+#include <kaju_config.h>
+#include <kaju_device_manager.h>
+#include <kaju_surface.h>
+#include <kaju_pipeline.h>
+#include <kaju_renderer.h>
+#include <kaju_buffer.h>
+
+// TODO: derive swapchain class in surface file
+// TODO: Rename device manager to context
+// TODO: Rename context desc to context creation struct
+// TODO: make some helpers for one time command submits as seen in buffer class
+// TODO: move constructors for buffer and surface
+
+constexpr uint32_t WIDTH = 800;
+constexpr uint32_t HEIGHT = 600;
+
+static void framebuffer_resized(GLFWwindow *window, int width, int height)
+{
+    auto *surface = static_cast<kaju::raii::Surface *>(glfwGetWindowUserPointer(window));
+    surface->on_framebuffer_resized(width, height);
+}
+
+// quad vertices
+constexpr std::array<kaju::Vertex, 4> quad_verts = {
+    kaju::Vertex{glm::vec2{-0.5f, 0.5f}, glm::vec3{1.0f, 0.0f, 0.0f}},
+    kaju::Vertex{glm::vec2{-0.5f, -0.5f}, glm::vec3{0.0f, 0.0f, 1.0f}},
+    kaju::Vertex{glm::vec2{0.5f, -0.5f}, glm::vec3{0.0f, 1.0f, 0.0f}},
+    kaju::Vertex{glm::vec2{0.5f, 0.5f}, glm::vec3{1.0f, 1.0f, 0.0f}},
+};
+// indices
+constexpr std::array<uint16_t, 6> quad_indices = {0, 1, 2, 2, 3, 0};
+
+int main()
+{
+    GLFWwindow *window = nullptr;
+
+    if (!glfwInit())
+    {
+        return EXIT_FAILURE;
+    }
+
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+
+    window = glfwCreateWindow(WIDTH, HEIGHT, "GLFW Window", nullptr, nullptr);
+    if (!window)
+    {
+        glfwTerminate();
+        return EXIT_FAILURE;
+    }
+
+    // Kaju
+    kaju::ContextDesc ctx_desc{};
+    kaju::raii::DeviceManager device_manager{ctx_desc};
+    kaju::raii::SurfaceManager surface_manager{device_manager};
+    kaju::raii::Renderer renderer{device_manager};
+
+    // add glfw surface to kaju
+    VkSurfaceKHR raw_surface;
+    glfwCreateWindowSurface(device_manager.get_instance(), window, nullptr, &raw_surface);
+    vk::SurfaceKHR surface = raw_surface;
+
+    int width, height;
+    glfwGetFramebufferSize(window, &width, &height);
+
+    surface_manager.add_surface(surface, width, height);
+
+    glfwSetWindowUserPointer(window, surface_manager.get_surface(0));
+    glfwSetFramebufferSizeCallback(window, &framebuffer_resized);
+
+    // compile shaders
+    const auto code = kaju::read_bytes_from_file("shaders/quad.spv");
+    const auto module = kaju::create_shader_module(device_manager.get_device(), code);
+
+    // default pipeline
+    kaju::raii::Pipeline pipeline{device_manager};
+    pipeline.add_shader(vk::ShaderStageFlagBits::eVertex, module, "vsMain");
+    pipeline.add_shader(vk::ShaderStageFlagBits::eFragment, module, "fsMain");
+
+    pipeline.build_pipeline();
+
+    // vertex buffer
+    kaju::BufferCreationStruct vertex_buffer_creation{
+        .memory_type = kaju::BufferMemoryType::GPU_ONLY,
+        .size = sizeof(quad_verts),
+        .usage = vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst,
+        .sharing_mode = vk::SharingMode::eExclusive,
+    };
+    kaju::raii::Buffer vertex_buffer{device_manager, vertex_buffer_creation};
+    // copy the data into buffer
+    vertex_buffer.write(quad_verts.data(), sizeof(quad_verts), 0);
+
+    // index buffer
+    kaju::BufferCreationStruct index_buffer_creation{
+        .memory_type = kaju::BufferMemoryType::CPU_TO_GPU,
+        .size = sizeof(quad_indices),
+        .usage = vk::BufferUsageFlagBits::eIndexBuffer,
+        .sharing_mode = vk::SharingMode::eExclusive,
+    };
+    kaju::raii::Buffer index_buffer{device_manager, index_buffer_creation};
+    index_buffer.write(quad_indices.data(), sizeof(quad_indices), 0);
+
+    // it is safe to delete shader module after creating pipeline
+    kaju::destroy_shader_module(device_manager.get_device(), module);
+
+    while (!glfwWindowShouldClose(window))
+    {
+        glfwPollEvents();
+
+        auto *curr_surface = surface_manager.get_surface(0);
+        if (curr_surface->is_window_minimized())
+        {
+            glfwWaitEvents();
+            continue;
+        }
+
+        renderer.draw(curr_surface, &pipeline, &vertex_buffer, &index_buffer);
+    }
+
+    device_manager.wait_idle();
+
+    glfwDestroyWindow(window);
+    glfwTerminate();
+
+    return EXIT_SUCCESS;
+}
