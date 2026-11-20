@@ -8,7 +8,6 @@
 
 namespace kaju
 {
-
     namespace raii
     {
         Renderer::Renderer(DeviceManager &device_manager)
@@ -53,8 +52,10 @@ namespace kaju
 
         bool Renderer::draw(Surface *surface, Pipeline *pipeline, Buffer *vert_buffer, Buffer *index_buffer)
         {
+            const auto swapchain = surface->get_swapchain();
+
             // handle a pending resize before touching any frame state
-            if (surface->needs_swapchain_recreate() && !surface->recreate_swapchain())
+            if (swapchain->needs_swapchain_recreate() && !swapchain->recreate_swapchain())
             {
                 return true;
             }
@@ -70,10 +71,10 @@ namespace kaju
 
             // acquire next swapchain image
             std::uint32_t image_index = 0;
-            const auto status = surface->acquire_next_image(frame_index_, image_index);
+            const auto status = swapchain->acquire_next_image(frame_index_, image_index);
             if (status == vk::Result::eErrorOutOfDateKHR || status == vk::Result::eSuboptimalKHR)
             {
-                surface->recreate_swapchain();
+                swapchain->recreate_swapchain();
                 return true;
             }
 
@@ -92,7 +93,7 @@ namespace kaju
 
             // wait for swapchain image to become available before writing to it
             vk::SemaphoreSubmitInfo wait_sem{
-                .semaphore = surface->get_acquire_semaphore(frame_index_),
+                .semaphore = swapchain->get_acquire_semaphore(frame_index_),
                 .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
             };
 
@@ -100,7 +101,7 @@ namespace kaju
             // update the global timeline semaphore, telling CPU later that this frame slot's execution has finished
             std::array signal_sems{
                 vk::SemaphoreSubmitInfo{
-                    .semaphore = surface->get_render_done_semaphore(image_index),
+                    .semaphore = swapchain->get_render_done_semaphore(image_index),
                     .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
                 },
                 vk::SemaphoreSubmitInfo{
@@ -127,10 +128,10 @@ namespace kaju
             }
 
             // present
-            const auto present_result = surface->present(device_manager_->get_universal_queue(), image_index);
+            const auto present_result = swapchain->present(device_manager_->get_universal_queue(), image_index);
             if (present_result == vk::Result::eErrorOutOfDateKHR || present_result == vk::Result::eSuboptimalKHR)
             {
-                surface->request_swapchain_recreate();
+                swapchain->request_swapchain_recreate();
             }
             else if (present_result != vk::Result::eSuccess)
             {
@@ -143,8 +144,9 @@ namespace kaju
 
         void Renderer::record(vk::CommandBuffer cmd, Surface *surface, Pipeline *pipeline, Buffer *vert_buffer, Buffer *index_buffer, std::uint32_t image_index)
         {
-            const vk::Image image = surface->get_image(image_index);
-            const vk::Extent2D extent = surface->get_extent();
+            const auto swapchain = surface->get_swapchain();
+            const vk::Image image = swapchain->get_image(image_index);
+            const vk::Extent2D extent = swapchain->get_extent();
 
             cmd.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
 
@@ -175,7 +177,7 @@ namespace kaju
                        vk::AccessFlagBits2::eColorAttachmentWrite);
 
             vk::RenderingAttachmentInfo color{
-                .imageView = surface->get_image_view(image_index),
+                .imageView = swapchain->get_image_view(image_index),
                 .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
                 .loadOp = vk::AttachmentLoadOp::eClear,
                 .storeOp = vk::AttachmentStoreOp::eStore,

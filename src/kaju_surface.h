@@ -12,7 +12,9 @@ namespace kaju
     {
         class DeviceManager;
         class Surface;
+        class Swapchain;
 
+#pragma region SurfaceManager
         class SurfaceManager
         {
         public:
@@ -24,7 +26,7 @@ namespace kaju
 
             bool surface_supports_present(vk::SurfaceKHR surface);
             // this is like add viewport from OGL, requires initial framebuffer width and height
-            std::size_t add_surface(vk::SurfaceKHR surface, std::uint32_t w, std::uint32_t h);
+            std::size_t add_surface(VkSurfaceKHR surface, std::uint32_t w, std::uint32_t h);
 
             DeviceManager *get_device_manager() const { return device_manager_; }
             const std::vector<std::unique_ptr<Surface>> &get_surfaces() const { return surfaces_; }
@@ -36,11 +38,13 @@ namespace kaju
             // list of surfaces tracked by manager
             std::vector<std::unique_ptr<Surface>> surfaces_;
         };
+#pragma endregion SurfaceManager
 
+#pragma region Surface
         class Surface
         {
         public:
-            Surface(SurfaceManager &surface_manager, vk::SurfaceKHR surface, std::uint32_t w, std::uint32_t h);
+            Surface(SurfaceManager &surface_manager, vk::SurfaceKHR surface, std::uint32_t width, std::uint32_t height);
             ~Surface();
 
             Surface(const Surface &) = delete;
@@ -48,16 +52,39 @@ namespace kaju
 
             void destroy_surface();
 
+            SurfaceManager *get_surface_manager() const { return surface_manager_; }
+            vk::SurfaceKHR get_surface() const { return surface_; }
+            Swapchain *get_swapchain() { return swapchain_.get(); }
+
+        private:
+            SurfaceManager *surface_manager_;
+
+            vk::SurfaceKHR surface_;
+            std::unique_ptr<Swapchain> swapchain_;
+        };
+#pragma endregion Surface
+
+#pragma region Swapchain
+        class Swapchain
+        {
+        public:
+            Swapchain(Surface &surface, std::uint32_t width, std::uint32_t height);
+            ~Swapchain();
+
+            Swapchain(const Swapchain &) = delete;
+            Swapchain &operator=(const Swapchain &) = delete;
+
+            Swapchain(Swapchain &&) = delete;
+            Swapchain &operator=(Swapchain &&) = delete;
+
             vk::Result acquire_next_image(std::uint32_t frame_slot, std::uint32_t &out_image_index);
             vk::Result present(vk::Queue queue, std::uint32_t image_index);
-            void on_framebuffer_resized(std::uint32_t w, std::uint32_t h);
+            void on_framebuffer_resized(std::uint32_t width, std::uint32_t height);
             void request_swapchain_recreate() { swapchain_needs_recreate_ = true; }
             bool needs_swapchain_recreate() const { return swapchain_needs_recreate_; }
             bool is_window_minimized() const;
             bool recreate_swapchain();
 
-            SurfaceManager *get_owning_surface_manager() const { return surface_manager_; }
-            vk::SurfaceKHR get_surface() const { return surface_; }
             vk::SwapchainKHR get_swapchain() const { return swapchain_; }
             vk::Format get_format() const { return swapchain_format_; }
             vk::ColorSpaceKHR get_color_space() const { return swapchain_color_space_; }
@@ -72,9 +99,26 @@ namespace kaju
             vk::ImageView get_image_view(std::size_t index) const { return swapchain_image_views_.at(index); }
 
         private:
-            SurfaceManager *surface_manager_;
+            static vk::SwapchainKHR create_swapchain(vk::PhysicalDevice physical_device,
+                                                     vk::Device device, vk::SurfaceKHR surface,
+                                                     vk::Format &out_format, vk::ColorSpaceKHR &out_color_space,
+                                                     vk::PresentModeKHR &out_present_mode, vk::Extent2D &out_extent,
+                                                     vk::SwapchainKHR old_swapchain = nullptr,
+                                                     vk::Extent2D frame_buffer_size = vk::Extent2D(0, 0));
+            static std::vector<vk::Image> get_swapchain_images(vk::Device device, vk::SwapchainKHR swapchain);
+            static std::vector<vk::ImageView> create_swapchain_image_views(vk::Device device, const std::vector<vk::Image> &images, vk::Format format);
+            static void create_swapchain_semaphores(vk::Device device,
+                                                    std::vector<vk::Semaphore> &out_acquire,
+                                                    std::vector<vk::Semaphore> &out_render_done,
+                                                    const std::size_t swapchain_image_count);
+            static void destroy_swapchain_semaphores(vk::Device device,
+                                                     std::vector<vk::Semaphore> &out_acquire,
+                                                     std::vector<vk::Semaphore> &out_render_done);
+            static void destroy_swapchain_image_views(vk::Device device, std::vector<vk::ImageView> &views);
+            static void destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain);
 
-            vk::SurfaceKHR surface_;
+            Surface *surface_;
+
             vk::SwapchainKHR swapchain_;
             vk::Format swapchain_format_;
             vk::ColorSpaceKHR swapchain_color_space_;
@@ -87,27 +131,7 @@ namespace kaju
             std::vector<vk::Semaphore> acquire_semaphores_;     // max frames in flight
             std::vector<vk::Semaphore> render_done_semaphores_; // one per swapchain image
         };
-
-        class Swapchain
-        {
-        public:
-        private:
-        };
+#pragma endregion Swapchain
     } // namespace raii
-
-    vk::SwapchainKHR create_swapchain(vk::PhysicalDevice physical_device,
-                                      vk::Device device, vk::SurfaceKHR surface,
-                                      vk::Format &out_format, vk::ColorSpaceKHR &out_color_space,
-                                      vk::PresentModeKHR &out_present_mode, vk::Extent2D &out_extent,
-                                      vk::SwapchainKHR old_swapchain = nullptr,
-                                      vk::Extent2D frame_buffer_size = vk::Extent2D(0, 0));
-
-    std::vector<vk::Image> get_swapchain_images(vk::Device device, vk::SwapchainKHR swapchain);
-
-    std::vector<vk::ImageView> create_swapchain_image_views(vk::Device device, const std::vector<vk::Image> &images, vk::Format format);
-
-    void destroy_swapchain_image_views(vk::Device device, std::vector<vk::ImageView> &views);
-
-    void destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain);
 
 } // namespace kaju

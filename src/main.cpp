@@ -13,7 +13,8 @@
 #include <kaju_renderer.h>
 #include <kaju_buffer.h>
 
-// TODO: derive swapchain class in surface file
+// TODO: add swapchain creation struct to surface
+// TODO: maybe introduce a window class to get things like framebuffer size, is minimized and other swapchain reposibilities
 // TODO: Rename device manager to context
 // TODO: Rename context desc to context creation struct
 // TODO: make some helpers for one time command submits as seen in buffer class
@@ -25,7 +26,7 @@ constexpr uint32_t HEIGHT = 600;
 static void framebuffer_resized(GLFWwindow *window, int width, int height)
 {
     auto *surface = static_cast<kaju::raii::Surface *>(glfwGetWindowUserPointer(window));
-    surface->on_framebuffer_resized(width, height);
+    surface->get_swapchain()->on_framebuffer_resized(width, height);
 }
 
 // quad vertices
@@ -64,13 +65,11 @@ int main()
     kaju::raii::Renderer renderer{device_manager};
 
     // add glfw surface to kaju
-    VkSurfaceKHR raw_surface;
-    glfwCreateWindowSurface(device_manager.get_instance(), window, nullptr, &raw_surface);
-    vk::SurfaceKHR surface = raw_surface;
+    VkSurfaceKHR surface;
+    glfwCreateWindowSurface(device_manager.get_instance(), window, nullptr, &surface);
 
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
-
     surface_manager.add_surface(surface, width, height);
 
     glfwSetWindowUserPointer(window, surface_manager.get_surface(0));
@@ -116,7 +115,7 @@ int main()
         glfwPollEvents();
 
         auto *curr_surface = surface_manager.get_surface(0);
-        if (curr_surface->is_window_minimized())
+        if (curr_surface->get_swapchain()->is_window_minimized())
         {
             glfwWaitEvents();
             continue;
