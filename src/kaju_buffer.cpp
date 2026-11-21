@@ -20,6 +20,35 @@ namespace kaju
             destroy();
         }
 
+        Buffer::Buffer(Buffer &&other) noexcept : device_manager_(other.device_manager_),
+                                                  buffer_(other.buffer_),
+                                                  allocation_(other.allocation_),
+                                                  creation_(other.creation_),
+                                                  mapped_(other.mapped_)
+
+        {
+            other.buffer_ = nullptr;
+            other.allocation_ = nullptr;
+            other.mapped_ = nullptr;
+        }
+
+        Buffer &Buffer::operator=(Buffer &&other) noexcept
+        {
+            if (this != &other)
+            {
+                destroy();
+                device_manager_ = other.device_manager_;
+                buffer_ = other.buffer_;
+                allocation_ = other.allocation_;
+                creation_ = other.creation_;
+                mapped_ = other.mapped_;
+                other.buffer_ = nullptr;
+                other.allocation_ = nullptr;
+                other.mapped_ = nullptr;
+            }
+            return *this;
+        }
+
         // passing size again allows for partial writes
         void Buffer::write(const void *data, vk::DeviceSize size, vk::DeviceSize offset)
         {

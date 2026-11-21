@@ -33,6 +33,9 @@ namespace kaju
             Buffer(const Buffer &) = delete;
             Buffer &operator=(const Buffer &) = delete;
 
+            Buffer(Buffer &&other) noexcept;
+            Buffer &operator=(Buffer &&other) noexcept;
+
             /**
              * CPU to GPU doesn't trigger stagging buffer,
              * GPU only makes a stagging buffer automatically use eTransferDst flag in usage field in creation struct.
