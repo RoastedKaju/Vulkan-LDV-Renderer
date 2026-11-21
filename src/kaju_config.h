@@ -93,4 +93,29 @@ namespace kaju
         }
     };
 
+    // Uniform Buffer Object
+    struct UBOModelViewProjection
+    {
+        glm::mat4 model;
+        glm::mat4 view;
+        glm::mat4 proj;
+
+        inline static vk::DescriptorSetLayout create_descriptor_set_layout(vk::Device device)
+        {
+            const vk::DescriptorSetLayoutBinding desc_set_layout_binding = {
+                .binding = 0,
+                .descriptorType = vk::DescriptorType::eUniformBuffer,
+                .descriptorCount = 1,
+                .stageFlags = vk::ShaderStageFlagBits::eVertex,
+            };
+
+            vk::DescriptorSetLayoutCreateInfo create_info{
+                .bindingCount = 1,
+                .pBindings = &desc_set_layout_binding,
+            };
+
+            return device.createDescriptorSetLayout(create_info);
+        }
+    };
+
 } // namespace kaju
