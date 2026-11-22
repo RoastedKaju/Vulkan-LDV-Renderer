@@ -1,5 +1,4 @@
 #include <kaju_buffer.h>
-#include <kaju_device_manager.h>
 
 #include <iostream>
 

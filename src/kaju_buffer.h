@@ -1,5 +1,8 @@
 #pragma once
 
+#include <kaju_config.h>
+#include <kaju_device_manager.h>
+
 #include <vulkan/vulkan.hpp>
 #include <vk_mem_alloc.hpp>
 
@@ -22,7 +25,8 @@ namespace kaju
 
     namespace raii
     {
-        class DeviceManager;
+        // class DeviceManager;
+        // class DescriptorManager;
 
         class Buffer
         {
@@ -59,6 +63,76 @@ namespace kaju
             vk::Buffer buffer_{nullptr};
             vma::Allocation allocation_{nullptr};
             void *mapped_{nullptr};
+        };
+
+        template <typename T>
+        class UniformBuffer
+        {
+        public:
+            UniformBuffer(DeviceManager &device_manager, DescriptorManager &descriptor_manager)
+            {
+                device_manager_ = &device_manager;
+                descriptor_manager_ = &descriptor_manager;
+
+                BufferCreationStruct creation{
+                    .memory_type = BufferMemoryType::CPU_TO_GPU,
+                    .size = sizeof(T),
+                    .usage = vk::BufferUsageFlagBits::eUniformBuffer,
+                };
+
+                buffers_.reserve(config::FRAMES_IN_FLIGHT);
+                for (std::uint32_t i = 0; i < config::FRAMES_IN_FLIGHT; ++i)
+                {
+                    buffers_.emplace_back(device_manager, creation);
+                }
+
+                // allocate sets
+                std::vector<vk::DescriptorSetLayout> layouts(config::FRAMES_IN_FLIGHT, descriptor_manager.get_ubo_set_layout());
+                vk::DescriptorSetAllocateInfo alloc_info{
+                    .descriptorPool = descriptor_manager.get_ubo_pool(),
+                    .descriptorSetCount = (std::uint32_t)layouts.size(),
+                    .pSetLayouts = layouts.data(),
+                };
+
+                desc_sets_ = device_manager.get_device().allocateDescriptorSets(alloc_info);
+
+                for (std::size_t i = 0; i < config::FRAMES_IN_FLIGHT; ++i)
+                {
+                    vk::DescriptorBufferInfo buffer_info{
+                        .buffer = buffers_[i].get_buffer(),
+                        .offset = 0,
+                        .range = sizeof(T),
+                    };
+
+                    vk::WriteDescriptorSet descriptor_write{
+                        .dstSet = desc_sets_[i],
+                        .dstBinding = 0,
+                        .dstArrayElement = 0,
+                        .descriptorCount = 1,
+                        .descriptorType = vk::DescriptorType::eUniformBuffer,
+                        .pBufferInfo = &buffer_info,
+                    };
+
+                    device_manager.get_device().updateDescriptorSets(descriptor_write, {});
+                }
+            }
+
+            void write(std::uint32_t frame, const T &value)
+            {
+                buffers_.at(frame).write(&value, sizeof(T));
+            }
+
+            vk::Buffer get_buffer(const std::uint32_t frame) const { return buffers_.at(frame).get_buffer(); }
+            static constexpr vk::DeviceSize size() { return sizeof(T); }
+            std::vector<vk::DescriptorSet> &get_desc_sets() const { return desc_sets_; }
+            vk::DescriptorSet get_desc_set(const std::uint32_t frame) { return desc_sets_.at(frame); }
+
+        private:
+            DeviceManager *device_manager_;
+            DescriptorManager *descriptor_manager_;
+
+            std::vector<Buffer> buffers_;
+            std::vector<vk::DescriptorSet> desc_sets_;
         };
 
     } // namespace raii

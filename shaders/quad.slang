@@ -1,5 +1,15 @@
 // quad slang
 
+struct UBOModelViewProjection
+{
+    float4x4 model;
+    float4x4 view;
+    float4x4 proj;
+};
+
+[[vk::binding(0, 0)]]
+ConstantBuffer<UBOModelViewProjection> ubo;
+
 struct VSInput
 {
     float2 inPosition;
@@ -16,7 +26,8 @@ struct VSOutput
 VSOutput vsMain(VSInput input)
 {
     VSOutput output;
-    output.position = float4(input.inPosition, 0.0, 1.0);
+    float4 position = float4(input.inPosition, 0.0, 1.0);
+    output.position = mul(ubo.proj, mul(ubo.view, mul(ubo.model, position)));
     output.color = input.inColor;
     return output;
 }
