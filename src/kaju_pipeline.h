@@ -63,14 +63,12 @@ namespace kaju
             vk::Pipeline get_pipeline() const { return pipeline_; }
 
         private:
-            void destroy_desc_set_layouts();
             void destroy_pipeline(vk::Device device, vk::Pipeline pipeline);
             void destroy_pipeline_layout(vk::Device device, vk::PipelineLayout layout);
 
             DeviceManager *device_manager_;
 
             std::vector<ShaderCreationStruct> shaders_;
-            std::vector<vk::DescriptorSetLayout> desc_set_layouts_;
             vk::PipelineLayout pipeline_layout_;
             vk::Pipeline pipeline_;
         };

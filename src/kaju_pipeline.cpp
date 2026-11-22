@@ -20,7 +20,6 @@ namespace kaju
 
             destroy_pipeline(device, pipeline_);
             destroy_pipeline_layout(device, pipeline_layout_);
-            destroy_desc_set_layouts();
         }
 
         void Pipeline::add_shader(const ShaderCreationStruct &creation)
@@ -83,7 +82,6 @@ namespace kaju
                 .pDynamicStates = creation.dynamic_states.data(),
             };
 
-            desc_set_layouts_ = creation.set_layouts;
             vk::PipelineLayoutCreateInfo pipeline_layout_info{
                 .setLayoutCount = (uint32_t)creation.set_layouts.size(),
                 .pSetLayouts = creation.set_layouts.data(),
@@ -139,16 +137,6 @@ namespace kaju
             std::cout << "Graphics pipeline created\n";
             pipeline_ = result.value;
             return true;
-        }
-
-        void Pipeline::destroy_desc_set_layouts()
-        {
-            const auto device = device_manager_->get_device();
-
-            for (auto &set : desc_set_layouts_)
-            {
-                device.destroyDescriptorSetLayout(set);
-            }
         }
 
         void Pipeline::destroy_pipeline(vk::Device device, vk::Pipeline pipeline)

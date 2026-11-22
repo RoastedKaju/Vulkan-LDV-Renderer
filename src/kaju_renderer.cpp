@@ -4,7 +4,11 @@
 #include <kaju_pipeline.h>
 #include <kaju_buffer.h>
 
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <iostream>
+#include <chrono>
 
 namespace kaju
 {
@@ -50,7 +54,7 @@ namespace kaju
             std::cout << "Renderer destroyed\n";
         }
 
-        bool Renderer::draw(Surface *surface, Pipeline *pipeline, Buffer *vert_buffer, Buffer *index_buffer)
+        bool Renderer::draw(Surface *surface, Pipeline *pipeline, Buffer *vert_buffer, Buffer *index_buffer, UniformBuffer<UBOModelViewProjection> *ubo)
         {
             const auto swapchain = surface->get_swapchain();
 
@@ -83,10 +87,20 @@ namespace kaju
                 return false;
             }
 
+            // update UBO
+            static auto start_time = std::chrono::high_resolution_clock::now();
+            auto curr_time = std::chrono::high_resolution_clock::now();
+            float time = std::chrono::duration<float, std::chrono::seconds::period>(curr_time - start_time).count();
+            kaju::UBOModelViewProjection mvp{};
+            mvp.model = glm::rotate(glm::mat4(1.0f), time * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+            mvp.view = glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+            mvp.proj = glm::perspective(glm::radians(45.0f), static_cast<float>(swapchain->get_extent().width) / static_cast<float>(swapchain->get_extent().height), 0.1f, 10.0f);
+            ubo->write(frame_index_, mvp);
+
             // record, first wipe clean the old command pool
             // populate with fresh draw commands
             device.resetCommandPool(slot.pool);
-            record(slot.cmd, surface, pipeline, vert_buffer, index_buffer, image_index);
+            record(slot.cmd, surface, pipeline, vert_buffer, index_buffer, image_index, ubo);
 
             // submit
             slot.timeline_value = device_manager_->next_timeline_value();
@@ -142,7 +156,11 @@ namespace kaju
             return true;
         }
 
-        void Renderer::record(vk::CommandBuffer cmd, Surface *surface, Pipeline *pipeline, Buffer *vert_buffer, Buffer *index_buffer, std::uint32_t image_index)
+        void Renderer::record(vk::CommandBuffer cmd,
+                              Surface *surface, Pipeline *pipeline,
+                              Buffer *vert_buffer, Buffer *index_buffer,
+                              std::uint32_t image_index,
+                              UniformBuffer<UBOModelViewProjection> *ubo)
         {
             const auto swapchain = surface->get_swapchain();
             const vk::Image image = swapchain->get_image(image_index);
@@ -192,6 +210,7 @@ namespace kaju
             });
 
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->get_pipeline());
+            cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->get_pipeline_layout(), 0, ubo->get_desc_set(frame_index_), {});
 
             cmd.setViewport(0, vk::Viewport{0.0f, (float)extent.height, (float)extent.width, -(float)extent.height, 0.0f, 1.0f});
             cmd.setScissor(0, vk::Rect2D{{0, 0}, extent});

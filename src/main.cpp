@@ -15,10 +15,10 @@
 
 // TODO: add swapchain creation struct to surface
 // TODO: maybe introduce a window class to get things like framebuffer size, is minimized and other swapchain reposibilities
-// TODO: Rename device manager to context
-// TODO: Rename context desc to context creation struct
 // TODO: make some helpers for one time command submits as seen in buffer class
-// TODO: move constructors for buffer and surface
+// TODO: move constructors for surface
+// TODO: get the descriptor pool in device manager
+// TODO: best to keep descriptor set global outside of pipeline for now, that includes destruction as well
 
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 600;
@@ -60,7 +60,9 @@ int main()
 
     // Kaju
     kaju::ContextDesc ctx_desc{};
+
     kaju::raii::DeviceManager device_manager{ctx_desc};
+    kaju::raii::DescriptorManager descriptor_manager{device_manager};
     kaju::raii::SurfaceManager surface_manager{device_manager};
     kaju::raii::Renderer renderer{device_manager};
 
@@ -81,10 +83,21 @@ int main()
 
     // default pipeline
     kaju::raii::Pipeline pipeline{device_manager};
-    pipeline.add_shader(vk::ShaderStageFlagBits::eVertex, module, "vsMain");
-    pipeline.add_shader(vk::ShaderStageFlagBits::eFragment, module, "fsMain");
+    pipeline.add_shader({.stage = vk::ShaderStageFlagBits::eVertex, .module = module, .entry = "vsMain"});
+    pipeline.add_shader({.stage = vk::ShaderStageFlagBits::eFragment, .module = module, .entry = "fsMain"});
 
-    pipeline.build_pipeline();
+    const std::vector<vk::VertexInputBindingDescription> bindings = {kaju::Vertex::get_binding_description()};
+    const auto attr_descriptions = kaju::Vertex::get_attribute_descriptions();
+    const std::vector<vk::VertexInputAttributeDescription> attributes(attr_descriptions.begin(), attr_descriptions.end());
+    const std::vector<vk::DescriptorSetLayout> desc_set_layouts = {descriptor_manager.get_ubo_set_layout()};
+    kaju::PipelineCreationStruct pipeline_creation{
+        .vertex_bindings = bindings,
+        .vertex_attributes = attributes,
+        .color_formats = {surface_manager.get_surface(0)->get_swapchain()->get_format()},
+        .blend = {kaju::create_pipeline_blend_opaque()},
+        .set_layouts = desc_set_layouts,
+    };
+    pipeline.build_pipeline(pipeline_creation);
 
     // vertex buffer
     kaju::BufferCreationStruct vertex_buffer_creation{
@@ -107,6 +120,9 @@ int main()
     kaju::raii::Buffer index_buffer{device_manager, index_buffer_creation};
     index_buffer.write(quad_indices.data(), sizeof(quad_indices), 0);
 
+    // uniform buffer
+    kaju::raii::UniformBuffer<kaju::UBOModelViewProjection> ubo{device_manager, descriptor_manager};
+
     // it is safe to delete shader module after creating pipeline
     kaju::destroy_shader_module(device_manager.get_device(), module);
 
@@ -121,7 +137,7 @@ int main()
             continue;
         }
 
-        renderer.draw(curr_surface, &pipeline, &vertex_buffer, &index_buffer);
+        renderer.draw(curr_surface, &pipeline, &vertex_buffer, &index_buffer, &ubo);
     }
 
     device_manager.wait_idle();

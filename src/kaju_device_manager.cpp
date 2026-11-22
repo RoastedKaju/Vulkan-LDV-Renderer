@@ -426,6 +426,87 @@ namespace kaju
             }
         }
 
+        DescriptorManager::DescriptorManager(DeviceManager &device_manager)
+        {
+            device_manager_ = &device_manager;
+
+            create_ubo_pool();
+            create_ubo_layout();
+        }
+
+        DescriptorManager::~DescriptorManager()
+        {
+            destroy_ubo_layout();
+            destroy_ubo_pool();
+        }
+
+        void DescriptorManager::create_ubo_pool()
+        {
+            const auto device = device_manager_->get_device();
+
+            vk::DescriptorPoolSize pool_size{
+                .type = vk::DescriptorType::eUniformBuffer,
+                .descriptorCount = config::FRAMES_IN_FLIGHT,
+            };
+            vk::DescriptorPoolCreateInfo create_info{
+                .flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                .maxSets = config::FRAMES_IN_FLIGHT,
+                .poolSizeCount = 1,
+                .pPoolSizes = &pool_size,
+            };
+
+            ubo_pool_ = device.createDescriptorPool(create_info);
+            if (ubo_pool_)
+            {
+                std::cout << "UBO descriptor pool created\n";
+            }
+            else
+            {
+                std::cerr << "Failed to create UBO descriptor pool\n";
+            }
+        }
+
+        void DescriptorManager::create_ubo_layout()
+        {
+            const auto device = device_manager_->get_device();
+
+            const vk::DescriptorSetLayoutBinding desc_set_layout_binding = {
+                .binding = 0,
+                .descriptorType = vk::DescriptorType::eUniformBuffer,
+                .descriptorCount = 1,
+                .stageFlags = vk::ShaderStageFlagBits::eVertex,
+            };
+
+            vk::DescriptorSetLayoutCreateInfo create_info{
+                .bindingCount = 1,
+                .pBindings = &desc_set_layout_binding,
+            };
+
+            ubo_set_layout_ = device.createDescriptorSetLayout(create_info);
+        }
+
+        void DescriptorManager::destroy_ubo_layout()
+        {
+            const auto device = device_manager_->get_device();
+
+            if (ubo_set_layout_)
+            {
+                device.destroyDescriptorSetLayout(ubo_set_layout_);
+            }
+        }
+
+        void DescriptorManager::destroy_ubo_pool()
+        {
+            const auto device = device_manager_->get_device();
+
+            if (ubo_pool_)
+            {
+                device.destroyDescriptorPool(ubo_pool_);
+                ubo_pool_ = nullptr;
+                std::cout << "UBO descriptor pool destroyed\n";
+            }
+        }
+
     } // namespace raii
 
 } // namespace kaju

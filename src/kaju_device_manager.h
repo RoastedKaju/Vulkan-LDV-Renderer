@@ -78,6 +78,30 @@ namespace kaju
             std::uint64_t timeline_counter_{0};
             vma::Allocator allocator_{nullptr};
         };
-    }
+
+        class DescriptorManager
+        {
+        public:
+            DescriptorManager(DeviceManager &device_manager);
+            ~DescriptorManager();
+
+            DescriptorManager(const DescriptorManager &) = delete;
+            DescriptorManager &operator=(const DescriptorManager &) = delete;
+
+            vk::DescriptorPool get_ubo_pool() const { return ubo_pool_; }
+            vk::DescriptorSetLayout get_ubo_set_layout() const { return ubo_set_layout_; }
+
+        private:
+            void create_ubo_pool();
+            void create_ubo_layout();
+            void destroy_ubo_layout();
+            void destroy_ubo_pool();
+
+            DeviceManager *device_manager_;
+
+            vk::DescriptorPool ubo_pool_{nullptr}; // for per frame slots, kept until the end of program
+            vk::DescriptorSetLayout ubo_set_layout_{nullptr};
+        };
+    } // namespace raii
 
 } // namespace kaju

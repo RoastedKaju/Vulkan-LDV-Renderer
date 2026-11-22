@@ -14,6 +14,13 @@ namespace kaju
         class Surface;
         class Swapchain;
 
+        struct SurfaceManagerCreationStruct
+        {
+            vk::Format swapchain_format = vk::Format::eB8G8R8A8Srgb;
+            vk::ColorSpaceKHR swapchain_color_space = vk::ColorSpaceKHR::eSrgbNonlinear;
+            vk::PresentModeKHR swapchain_present_mode = vk::PresentModeKHR::eFifo;
+        };
+
 #pragma region SurfaceManager
         class SurfaceManager
         {
