@@ -36,6 +36,9 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(GLM)
 
+# STB
+add_subdirectory("vendor/stb")
+
 add_executable(${PROJECT_NAME})
 
 target_sources(${PROJECT_NAME} PRIVATE
@@ -58,6 +61,9 @@ target_sources(${PROJECT_NAME} PRIVATE
 
     "src/kaju_buffer.cpp"
     "src/kaju_buffer.h"
+
+    "src/kaju_image.cpp"
+    "src/kaju_image.h"
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE "src")
@@ -67,6 +73,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     glfw
     VulkanMemoryAllocator-Hpp::VulkanMemoryAllocator-Hpp
     glm::glm
+    stb
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
