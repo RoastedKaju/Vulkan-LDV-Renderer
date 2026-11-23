@@ -17,8 +17,7 @@
 // TODO: maybe introduce a window class to get things like framebuffer size, is minimized and other swapchain reposibilities
 // TODO: make some helpers for one time command submits as seen in buffer class
 // TODO: move constructors for surface
-// TODO: get the descriptor pool in device manager
-// TODO: best to keep descriptor set global outside of pipeline for now, that includes destruction as well
+// TODO: convert uniform buffer back to non-template
 
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 600;
@@ -59,10 +58,9 @@ int main()
     }
 
     // Kaju
-    kaju::ContextDesc ctx_desc{};
+    kaju::DeviceManagerCreationStruct device_manager_creation{};
 
-    kaju::raii::DeviceManager device_manager{ctx_desc};
-    kaju::raii::DescriptorManager descriptor_manager{device_manager};
+    kaju::raii::DeviceManager device_manager{device_manager_creation};
     kaju::raii::SurfaceManager surface_manager{device_manager};
     kaju::raii::Renderer renderer{device_manager};
 
@@ -81,6 +79,10 @@ int main()
     const auto code = kaju::read_bytes_from_file("shaders/quad.spv");
     const auto module = kaju::create_shader_module(device_manager.get_device(), code);
 
+    // get pool and layouts
+    const auto pool = device_manager.get_descriptor_manager()->get_pool();
+    const auto uniform_layout = device_manager.get_descriptor_manager()->get_uniform_set_layout();
+
     // default pipeline
     kaju::raii::Pipeline pipeline{device_manager};
     pipeline.add_shader({.stage = vk::ShaderStageFlagBits::eVertex, .module = module, .entry = "vsMain"});
@@ -89,7 +91,7 @@ int main()
     const std::vector<vk::VertexInputBindingDescription> bindings = {kaju::Vertex::get_binding_description()};
     const auto attr_descriptions = kaju::Vertex::get_attribute_descriptions();
     const std::vector<vk::VertexInputAttributeDescription> attributes(attr_descriptions.begin(), attr_descriptions.end());
-    const std::vector<vk::DescriptorSetLayout> desc_set_layouts = {descriptor_manager.get_ubo_set_layout()};
+    const std::vector<vk::DescriptorSetLayout> desc_set_layouts = {uniform_layout};
     kaju::PipelineCreationStruct pipeline_creation{
         .vertex_bindings = bindings,
         .vertex_attributes = attributes,
@@ -121,7 +123,7 @@ int main()
     index_buffer.write(quad_indices.data(), sizeof(quad_indices), 0);
 
     // uniform buffer
-    kaju::raii::UniformBuffer<kaju::UBOModelViewProjection> ubo{device_manager, descriptor_manager};
+    kaju::raii::UniformBuffer<kaju::UBOModelViewProjection> ubo{device_manager, pool, uniform_layout};
 
     // it is safe to delete shader module after creating pipeline
     kaju::destroy_shader_module(device_manager.get_device(), module);

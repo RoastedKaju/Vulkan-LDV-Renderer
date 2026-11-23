@@ -23,9 +23,9 @@ namespace kaju
 
     namespace raii
     {
-        DeviceManager::DeviceManager(const ContextDesc &desc)
+        DeviceManager::DeviceManager(const DeviceManagerCreationStruct &creation)
         {
-            desc_ = desc;
+            creation_ = creation;
             instance_ = create_instance();
             debug_messenger_ = setup_debug_messenger();
             physical_device_ = pick_physical_device();
@@ -34,10 +34,12 @@ namespace kaju
             timeline_semaphore_ = create_timeline_semaphore(device_);
             timeline_counter_ = 0;
             allocator_ = create_allocator();
+            descriptor_manager_ = std::make_unique<DescriptorManager>(device_);
         }
 
         DeviceManager::~DeviceManager()
         {
+            descriptor_manager_.reset();
             destroy_allocator();
             destroy_timeline_semaphore(device_, timeline_semaphore_);
             destroy_device();
@@ -68,12 +70,12 @@ namespace kaju
             device_.waitIdle();
         }
 
-        bool DeviceManager::get_required_inst_layers(const ContextDesc &desc, std::vector<const char *> &out_layers)
+        bool DeviceManager::get_required_inst_layers(const DeviceManagerCreationStruct &creation, std::vector<const char *> &out_layers)
         {
             // get all supported layers
             std::vector<vk::LayerProperties> supported_layers = vk::enumerateInstanceLayerProperties();
 
-            for (const auto &required_layer : desc.instance_layers)
+            for (const auto &required_layer : creation.instance_layers)
             {
                 bool found = false;
                 for (const auto &supported : supported_layers)
@@ -97,11 +99,11 @@ namespace kaju
             return true;
         }
 
-        bool DeviceManager::get_required_inst_extensions(const ContextDesc &desc, std::vector<const char *> &out_extensions)
+        bool DeviceManager::get_required_inst_extensions(const DeviceManagerCreationStruct &creation, std::vector<const char *> &out_extensions)
         {
             std::vector<vk::ExtensionProperties> supported_exts = vk::enumerateInstanceExtensionProperties();
 
-            for (const auto &required : desc.instance_extensions)
+            for (const auto &required : creation.instance_extensions)
             {
                 bool found = false;
                 for (const auto &supported : supported_exts)
@@ -152,14 +154,14 @@ namespace kaju
 
             // get required instance layers
             std::vector<const char *> inst_layers;
-            if (!get_required_inst_layers(desc_, inst_layers))
+            if (!get_required_inst_layers(creation_, inst_layers))
             {
                 return nullptr;
             }
 
             // get required instance extensions
             std::vector<const char *> inst_extensions;
-            if (!get_required_inst_extensions(desc_, inst_extensions))
+            if (!get_required_inst_extensions(creation_, inst_extensions))
             {
                 return nullptr;
             }
@@ -243,7 +245,7 @@ namespace kaju
                 // check if all required physical device extensions are available
                 auto device_exts = physical_device.enumerateDeviceExtensionProperties();
                 bool supports_exts = true;
-                for (const auto &required_ext : desc_.device_extensions)
+                for (const auto &required_ext : creation_.device_extensions)
                 {
                     bool found = false;
                     for (const auto &device_ext : device_exts)
@@ -275,16 +277,16 @@ namespace kaju
                 bool synchronization2 = features.template get<vk::PhysicalDeviceVulkan13Features>().synchronization2;
                 bool extended_dynamic_state = features.template get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>().extendedDynamicState;
 
-                bool supports_features = (!desc_.device_features.shader_draw_parameters || shader_draw) &&
-                                         (!desc_.device_features.timeline_semaphore || timeline_semaphore) &&
-                                         (!desc_.device_features.dynamic_rendering || dynamic_rendering) &&
-                                         (!desc_.device_features.synchronization2 || synchronization2) &&
-                                         (!desc_.device_features.extended_dynamic_state || extended_dynamic_state);
+                bool supports_features = (!creation_.device_features.shader_draw_parameters || shader_draw) &&
+                                         (!creation_.device_features.timeline_semaphore || timeline_semaphore) &&
+                                         (!creation_.device_features.dynamic_rendering || dynamic_rendering) &&
+                                         (!creation_.device_features.synchronization2 || synchronization2) &&
+                                         (!creation_.device_features.extended_dynamic_state || extended_dynamic_state);
 
                 // final validation check
                 if (supports_version && supports_required_families && supports_exts && supports_features)
                 {
-                    for (const auto &ext : desc_.device_extensions)
+                    for (const auto &ext : creation_.device_extensions)
                     {
                         std::cout << "Adding device extension: " << ext << '\n';
                     }
@@ -318,23 +320,23 @@ namespace kaju
 
             // feature chain
             vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT extended_dynamic_state_features{
-                .extendedDynamicState = desc_.device_features.extended_dynamic_state,
+                .extendedDynamicState = creation_.device_features.extended_dynamic_state,
             };
 
             vk::PhysicalDeviceVulkan13Features features13{
                 .pNext = &extended_dynamic_state_features,
-                .synchronization2 = desc_.device_features.synchronization2,
-                .dynamicRendering = desc_.device_features.dynamic_rendering,
+                .synchronization2 = creation_.device_features.synchronization2,
+                .dynamicRendering = creation_.device_features.dynamic_rendering,
             };
 
             vk::PhysicalDeviceVulkan12Features features12{
                 .pNext = &features13,
-                .timelineSemaphore = desc_.device_features.timeline_semaphore,
+                .timelineSemaphore = creation_.device_features.timeline_semaphore,
             };
 
             vk::PhysicalDeviceVulkan11Features features11{
                 .pNext = &features12,
-                .shaderDrawParameters = desc_.device_features.shader_draw_parameters,
+                .shaderDrawParameters = creation_.device_features.shader_draw_parameters,
             };
 
             vk::PhysicalDeviceFeatures2 features2{
@@ -426,87 +428,72 @@ namespace kaju
             }
         }
 
-        DescriptorManager::DescriptorManager(DeviceManager &device_manager)
+        DescriptorManager::DescriptorManager(vk::Device device)
         {
-            device_manager_ = &device_manager;
-
-            create_ubo_pool();
-            create_ubo_layout();
+            device_ = device;
+            create_pools();
+            create_layouts();
         }
 
         DescriptorManager::~DescriptorManager()
         {
-            destroy_ubo_layout();
-            destroy_ubo_pool();
+            destroy_layouts();
+            destroy_pools();
         }
 
-        void DescriptorManager::create_ubo_pool()
+        void DescriptorManager::create_pools()
         {
-            const auto device = device_manager_->get_device();
+            // gather up all the pool sizes
+            // update this array when adding more pool sizes
+            const std::array<vk::DescriptorPoolSize, 1> pool_sizes = {uniform_pool_size_};
 
-            vk::DescriptorPoolSize pool_size{
-                .type = vk::DescriptorType::eUniformBuffer,
-                .descriptorCount = config::FRAMES_IN_FLIGHT,
-            };
             vk::DescriptorPoolCreateInfo create_info{
-                .flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-                .maxSets = config::FRAMES_IN_FLIGHT,
-                .poolSizeCount = 1,
-                .pPoolSizes = &pool_size,
+                .maxSets = max_sets_per_pool_,
+                .poolSizeCount = (std::uint32_t)pool_sizes.size(),
+                .pPoolSizes = pool_sizes.data(),
             };
 
-            ubo_pool_ = device.createDescriptorPool(create_info);
-            if (ubo_pool_)
+            pool_ = device_.createDescriptorPool(create_info);
+            if (!pool_)
             {
-                std::cout << "UBO descriptor pool created\n";
-            }
-            else
-            {
-                std::cerr << "Failed to create UBO descriptor pool\n";
+                std::cerr << "Failed to create descriptor pool\n";
             }
         }
 
-        void DescriptorManager::create_ubo_layout()
+        void DescriptorManager::create_layouts()
         {
-            const auto device = device_manager_->get_device();
-
-            const vk::DescriptorSetLayoutBinding desc_set_layout_binding = {
+            const vk::DescriptorSetLayoutBinding uniform_binding{
                 .binding = 0,
                 .descriptorType = vk::DescriptorType::eUniformBuffer,
                 .descriptorCount = 1,
                 .stageFlags = vk::ShaderStageFlagBits::eVertex,
             };
 
-            vk::DescriptorSetLayoutCreateInfo create_info{
+            const vk::DescriptorSetLayoutCreateInfo uniform_layout_info{
                 .bindingCount = 1,
-                .pBindings = &desc_set_layout_binding,
+                .pBindings = &uniform_binding,
             };
 
-            ubo_set_layout_ = device.createDescriptorSetLayout(create_info);
+            uniform_layout_ = device_.createDescriptorSetLayout(uniform_layout_info);
         }
 
-        void DescriptorManager::destroy_ubo_layout()
+        void DescriptorManager::destroy_layouts()
         {
-            const auto device = device_manager_->get_device();
-
-            if (ubo_set_layout_)
+            if (uniform_layout_)
             {
-                device.destroyDescriptorSetLayout(ubo_set_layout_);
+                device_.destroyDescriptorSetLayout(uniform_layout_);
+                uniform_layout_ = nullptr;
             }
         }
 
-        void DescriptorManager::destroy_ubo_pool()
+        void DescriptorManager::destroy_pools()
         {
-            const auto device = device_manager_->get_device();
-
-            if (ubo_pool_)
+            if (pool_)
             {
-                device.destroyDescriptorPool(ubo_pool_);
-                ubo_pool_ = nullptr;
-                std::cout << "UBO descriptor pool destroyed\n";
+                device_.destroyDescriptorPool(pool_);
+                pool_ = nullptr;
             }
         }
 
     } // namespace raii
-
 } // namespace kaju

@@ -12,7 +12,7 @@
 
 namespace kaju
 {
-    struct ContextDesc
+    struct DeviceManagerCreationStruct
     {
         std::vector<std::string> instance_layers;
         std::vector<std::string> instance_extensions;
@@ -21,18 +21,20 @@ namespace kaju
         config::DeviceFeatures device_features;
 
         // defaults come from config
-        ContextDesc() : instance_layers(config::instance_layers.begin(), config::instance_layers.end()),
-                        instance_extensions(config::instance_extensions.begin(), config::instance_extensions.end()),
-                        device_extensions(config::device_extensions.begin(), config::device_extensions.end()),
-                        device_features(config::device_features) {}
+        DeviceManagerCreationStruct() : instance_layers(config::instance_layers.begin(), config::instance_layers.end()),
+                                        instance_extensions(config::instance_extensions.begin(), config::instance_extensions.end()),
+                                        device_extensions(config::device_extensions.begin(), config::device_extensions.end()),
+                                        device_features(config::device_features) {}
     };
 
     namespace raii
     {
+        class DescriptorManager;
+
         class DeviceManager
         {
         public:
-            DeviceManager(const ContextDesc &desc);
+            DeviceManager(const DeviceManagerCreationStruct &desc);
             ~DeviceManager();
 
             DeviceManager(const DeviceManager &) = delete;
@@ -49,10 +51,11 @@ namespace kaju
             vk::Queue get_universal_queue() const { return universal_queue_; }
             vk::Semaphore get_timeline_semaphore() const { return timeline_semaphore_; }
             vma::Allocator get_allocator() const { return allocator_; }
+            DescriptorManager *get_descriptor_manager() const { return descriptor_manager_.get(); }
 
         private:
-            static bool get_required_inst_layers(const ContextDesc &desc, std::vector<const char *> &out_layers);
-            static bool get_required_inst_extensions(const ContextDesc &desc, std::vector<const char *> &out_extensions);
+            static bool get_required_inst_layers(const DeviceManagerCreationStruct &creation, std::vector<const char *> &out_layers);
+            static bool get_required_inst_extensions(const DeviceManagerCreationStruct &creation, std::vector<const char *> &out_extensions);
             static vk::Semaphore create_timeline_semaphore(vk::Device device);
             static void destroy_timeline_semaphore(vk::Device device, vk::Semaphore semaphore);
 
@@ -66,7 +69,7 @@ namespace kaju
             void destroy_debug_messenger();
             void destroy_instance();
 
-            ContextDesc desc_{};
+            DeviceManagerCreationStruct creation_{};
 
             vk::Instance instance_{nullptr};
             vk::DebugUtilsMessengerEXT debug_messenger_{nullptr};
@@ -77,31 +80,39 @@ namespace kaju
             vk::Semaphore timeline_semaphore_{nullptr}; // universal timeline semaphore that hands out receipts to frame slots in renderer
             std::uint64_t timeline_counter_{0};
             vma::Allocator allocator_{nullptr};
+            std::unique_ptr<DescriptorManager> descriptor_manager_{nullptr};
         };
 
         class DescriptorManager
         {
         public:
-            DescriptorManager(DeviceManager &device_manager);
+            DescriptorManager(vk::Device device);
             ~DescriptorManager();
 
             DescriptorManager(const DescriptorManager &) = delete;
             DescriptorManager &operator=(const DescriptorManager &) = delete;
 
-            vk::DescriptorPool get_ubo_pool() const { return ubo_pool_; }
-            vk::DescriptorSetLayout get_ubo_set_layout() const { return ubo_set_layout_; }
+            vk::DescriptorPool get_pool() const { return pool_; }
+            vk::DescriptorPoolSize get_uniform_pool_size() const { return uniform_pool_size_; }
+            vk::DescriptorSetLayout get_uniform_set_layout() const { return uniform_layout_; }
 
         private:
-            void create_ubo_pool();
-            void create_ubo_layout();
-            void destroy_ubo_layout();
-            void destroy_ubo_pool();
+            void create_pools();
+            void create_layouts();
+            void destroy_layouts();
+            void destroy_pools();
 
-            DeviceManager *device_manager_;
+            vk::Device device_;
 
-            vk::DescriptorPool ubo_pool_{nullptr}; // for per frame slots, kept until the end of program
-            vk::DescriptorSetLayout ubo_set_layout_{nullptr};
+            // regular pool, can hold UBO, SSBO and more
+            vk::DescriptorPool pool_{nullptr};
+
+            // uniform size and layout
+            vk::DescriptorPoolSize uniform_pool_size_{vk::DescriptorType::eUniformBuffer, 1000};
+            vk::DescriptorSetLayout uniform_layout_{};
+
+            const std::uint32_t max_sets_per_pool_{1000};
         };
-    } // namespace raii
 
+    } // namespace raii
 } // namespace kaju
