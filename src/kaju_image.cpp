@@ -161,6 +161,78 @@ namespace kaju
             allocation_ = nullptr;
             view_ = nullptr;
         }
+
+        Sampler::Sampler(DeviceManager &device_manager, const SamplerCreationStruct &creation)
+        {
+            device_manager_ = &device_manager;
+            creation_ = creation;
+
+            create();
+        }
+
+        Sampler::~Sampler()
+        {
+            destroy();
+        }
+
+        Sampler::Sampler(Sampler &&other) noexcept : device_manager_(other.device_manager_),
+                                                     creation_(other.creation_),
+                                                     sampler_(other.sampler_)
+        {
+            other.sampler_ = nullptr;
+        }
+
+        Sampler &Sampler::operator=(Sampler &&other) noexcept
+        {
+            if (this != &other)
+            {
+                destroy();
+                device_manager_ = other.device_manager_;
+                creation_ = other.creation_;
+                sampler_ = other.sampler_;
+                other.sampler_ = nullptr;
+            }
+            return *this;
+        }
+
+        void Sampler::create()
+        {
+            const auto limits = device_manager_->get_physical_device().getProperties().limits;
+            const bool anisotropy = creation_.max_anisotropy > 1.0f;
+            const float max_aniso = std::min(creation_.max_anisotropy, limits.maxSamplerAnisotropy);
+
+            vk::SamplerCreateInfo info{
+                .magFilter = creation_.mag_filter,
+                .minFilter = creation_.min_filter,
+                .mipmapMode = creation_.mipmap_mode,
+                .addressModeU = creation_.address_mode,
+                .addressModeV = creation_.address_mode,
+                .addressModeW = creation_.address_mode,
+                .mipLodBias = 0.0f,
+                .anisotropyEnable = anisotropy ? vk::True : vk::False,
+                .maxAnisotropy = anisotropy ? max_aniso : 1.0f,
+                .compareEnable = vk::False,
+                .compareOp = vk::CompareOp::eAlways,
+                .minLod = creation_.min_lod,
+                .maxLod = creation_.max_lod,
+                .borderColor = creation_.border_color,
+                .unnormalizedCoordinates = vk::False,
+            };
+
+            sampler_ = device_manager_->get_device().createSampler(info);
+            std::cout << "Sampler created\n";
+        }
+
+        void Sampler::destroy()
+        {
+            if (sampler_)
+            {
+                device_manager_->get_device().destroySampler(sampler_);
+                sampler_ = nullptr;
+                std::cout << "Sampler destroyed\n";
+            }
+        }
+
     } // namespace raii
 
     ImageData load_image_from_file(const char *file_path)
