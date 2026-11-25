@@ -25,9 +25,6 @@ namespace kaju
 
     namespace raii
     {
-        // class DeviceManager;
-        // class DescriptorManager;
-
         class Buffer
         {
         public:
@@ -69,10 +66,9 @@ namespace kaju
         class UniformBuffer
         {
         public:
-            UniformBuffer(DeviceManager &device_manager, DescriptorManager &descriptor_manager)
+            UniformBuffer(DeviceManager &device_manager, vk::DescriptorPool pool, vk::DescriptorSetLayout layout)
             {
                 device_manager_ = &device_manager;
-                descriptor_manager_ = &descriptor_manager;
 
                 BufferCreationStruct creation{
                     .memory_type = BufferMemoryType::CPU_TO_GPU,
@@ -87,9 +83,9 @@ namespace kaju
                 }
 
                 // allocate sets
-                std::vector<vk::DescriptorSetLayout> layouts(config::FRAMES_IN_FLIGHT, descriptor_manager.get_ubo_set_layout());
+                std::vector<vk::DescriptorSetLayout> layouts(config::FRAMES_IN_FLIGHT, layout);
                 vk::DescriptorSetAllocateInfo alloc_info{
-                    .descriptorPool = descriptor_manager.get_ubo_pool(),
+                    .descriptorPool = pool,
                     .descriptorSetCount = (std::uint32_t)layouts.size(),
                     .pSetLayouts = layouts.data(),
                 };
@@ -129,7 +125,6 @@ namespace kaju
 
         private:
             DeviceManager *device_manager_;
-            DescriptorManager *descriptor_manager_;
 
             std::vector<Buffer> buffers_;
             std::vector<vk::DescriptorSet> desc_sets_;

@@ -33,6 +33,7 @@ namespace kaju
 
         struct DeviceFeatures
         {
+            bool sampler_anisotropy = true;
             bool shader_draw_parameters = true;
             bool dynamic_rendering = true;
             bool extended_dynamic_state = true;
@@ -99,6 +100,11 @@ namespace kaju
         glm::mat4 model;
         glm::mat4 view;
         glm::mat4 proj;
+    };
+
+    struct UBOColor
+    {
+        glm::vec3 color;
     };
 
 } // namespace kaju

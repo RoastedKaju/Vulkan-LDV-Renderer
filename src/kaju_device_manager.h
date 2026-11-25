@@ -83,6 +83,22 @@ namespace kaju
             std::unique_ptr<DescriptorManager> descriptor_manager_{nullptr};
         };
 
+        /**
+         * Descriptor set layout describes what resource exist in a descriptor set (binding 0 -> uniform buffer, binding 1 -> combinded image sampler)
+         * Every set that is created from this layout must contain 1 uniform buffer and 1 combined sampler
+         * The Descriptor set is the actual instance created from a layout.
+         *
+         * Pool is an allocator and its max sets limit the number of allocations a pool can have. Remeber sets not descriptors.
+         * The size for pool size is the storage capacity of descriptors
+         *
+         * For a small application one pool is enough since pool doesn't care about the type or layout of descriptors.
+         * But professional projects usually have this: frame pool, material pool, bindless pool and UI pool.
+         * A Layout should represent a unique binding structure
+         *
+         * A descriptor set should usually point to a buffer not the other way around like in this project.
+         * Use different bindings in the same set when resources are conceptually used together.
+         * Use different sets when resources have different ownership/lifetimes.
+         */
         class DescriptorManager
         {
         public:

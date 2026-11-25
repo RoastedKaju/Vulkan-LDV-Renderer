@@ -271,13 +271,15 @@ namespace kaju
                                                                       // allows us to change cull mode, depth test without building new pipelines
                                                                       vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
 
+                bool sampler_anisotropy = features.template get<vk::PhysicalDeviceFeatures2>().features.samplerAnisotropy;
                 bool shader_draw = features.template get<vk::PhysicalDeviceVulkan11Features>().shaderDrawParameters;
                 bool timeline_semaphore = features.template get<vk::PhysicalDeviceVulkan12Features>().timelineSemaphore;
                 bool dynamic_rendering = features.template get<vk::PhysicalDeviceVulkan13Features>().dynamicRendering;
                 bool synchronization2 = features.template get<vk::PhysicalDeviceVulkan13Features>().synchronization2;
                 bool extended_dynamic_state = features.template get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>().extendedDynamicState;
 
-                bool supports_features = (!creation_.device_features.shader_draw_parameters || shader_draw) &&
+                bool supports_features = (!creation_.device_features.sampler_anisotropy || sampler_anisotropy) &&
+                                         (!creation_.device_features.shader_draw_parameters || shader_draw) &&
                                          (!creation_.device_features.timeline_semaphore || timeline_semaphore) &&
                                          (!creation_.device_features.dynamic_rendering || dynamic_rendering) &&
                                          (!creation_.device_features.synchronization2 || synchronization2) &&
@@ -341,6 +343,9 @@ namespace kaju
 
             vk::PhysicalDeviceFeatures2 features2{
                 .pNext = &features11,
+                .features = {
+                    .samplerAnisotropy = creation_.device_features.sampler_anisotropy,
+                },
             };
 
             vk::DeviceCreateInfo device_info{

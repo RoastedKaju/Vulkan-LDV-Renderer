@@ -7,8 +7,16 @@ struct UBOModelViewProjection
     float4x4 proj;
 };
 
+struct UBOColor
+{
+    float3 color;
+};
+
 [[vk::binding(0, 0)]]
 ConstantBuffer<UBOModelViewProjection> ubo;
+
+[[vk::binding(0, 1)]]
+ConstantBuffer<UBOColor> ubo_color;
 
 struct VSInput
 {
@@ -28,7 +36,7 @@ VSOutput vsMain(VSInput input)
     VSOutput output;
     float4 position = float4(input.inPosition, 0.0, 1.0);
     output.position = mul(ubo.proj, mul(ubo.view, mul(ubo.model, position)));
-    output.color = input.inColor;
+    output.color = ubo_color.color;
     return output;
 }
 
