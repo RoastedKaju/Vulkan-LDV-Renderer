@@ -108,26 +108,32 @@ namespace kaju
             DescriptorManager(const DescriptorManager &) = delete;
             DescriptorManager &operator=(const DescriptorManager &) = delete;
 
-            vk::DescriptorPool get_pool() const { return pool_; }
-            vk::DescriptorPoolSize get_uniform_pool_size() const { return uniform_pool_size_; }
-            vk::DescriptorSetLayout get_uniform_set_layout() const { return uniform_layout_; }
+            // when you create a texture, request an image descriptor set
+            vk::DescriptorSet allocate_image_set();
+            void write_image_set(vk::DescriptorSet set, uint32_t binding,
+                                 vk::ImageView view, vk::Sampler sampler,
+                                 vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal) const;
+            vk::DescriptorSet frame_set(uint32_t frame_index) const;
+
+            vk::DescriptorSetLayout get_frame_layout() const { return frame_layout_; }
+            vk::DescriptorSetLayout get_image_layout() const { return image_layout_; }
+
+            vk::DescriptorSet image_set_temp;
 
         private:
-            void create_pools();
-            void create_layouts();
-            void destroy_layouts();
-            void destroy_pools();
-
             vk::Device device_;
 
-            // regular pool, can hold UBO, SSBO and more
-            vk::DescriptorPool pool_{nullptr};
+            vk::DescriptorPool pool_;
+            vk::DescriptorSetLayout frame_layout_;
+            vk::DescriptorSetLayout image_layout_;
 
-            // uniform size and layout
-            vk::DescriptorPoolSize uniform_pool_size_{vk::DescriptorType::eUniformBuffer, 1000};
-            vk::DescriptorSetLayout uniform_layout_{};
+            std::vector<vk::DescriptorPoolSize> pool_sizes_;
 
-            const std::uint32_t max_sets_per_pool_{1000};
+            std::uint32_t frame_max_sets_{config::FRAMES_IN_FLIGHT};
+            std::uint32_t image_max_sets_{1024};
+
+            // frame set exist inside of manager since their count is fixed
+            std::vector<vk::DescriptorSet> frame_sets_;
         };
 
     } // namespace raii

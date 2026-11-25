@@ -436,68 +436,119 @@ namespace kaju
         DescriptorManager::DescriptorManager(vk::Device device)
         {
             device_ = device;
-            create_pools();
-            create_layouts();
+
+            // pool sizes
+            pool_sizes_ = {
+                {vk::DescriptorType::eUniformBuffer, frame_max_sets_},
+                {vk::DescriptorType::eCombinedImageSampler, image_max_sets_},
+            };
+
+            vk::DescriptorPoolCreateInfo pool_info{
+                .maxSets = frame_max_sets_ + image_max_sets_,
+                .poolSizeCount = (std::uint32_t)pool_sizes_.size(),
+                .pPoolSizes = pool_sizes_.data(),
+            };
+
+            pool_ = device_.createDescriptorPool(pool_info);
+
+            // frame layout, binding 0, set 0 (the set number is derived from the order in the pipeline layout)
+            std::array<vk::DescriptorSetLayoutBinding, 1> bindings{};
+
+            bindings[0].binding = 0; // MVP
+            bindings[0].descriptorType = vk::DescriptorType::eUniformBuffer;
+            bindings[0].descriptorCount = 1;
+            bindings[0].stageFlags = vk::ShaderStageFlagBits::eVertex;
+
+            // bindings[1].binding = 1; // Color
+            // bindings[1].descriptorType = vk::DescriptorType::eUniformBufferDynamic;
+            // bindings[1].descriptorCount = 1;
+            // bindings[1].stageFlags = vk::ShaderStageFlagBits::eFragment;
+
+            vk::DescriptorSetLayoutCreateInfo frame_layout_info{
+                .bindingCount = (std::uint32_t)bindings.size(),
+                .pBindings = bindings.data(),
+            };
+
+            frame_layout_ = device_.createDescriptorSetLayout(frame_layout_info);
+
+            // image layout, binding 0, set 1
+            vk::DescriptorSetLayoutBinding image_binding{
+                .binding = 0,
+                .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                .descriptorCount = 1,
+                .stageFlags = vk::ShaderStageFlagBits::eFragment,
+            };
+
+            vk::DescriptorSetLayoutCreateInfo image_layout_info{
+                .bindingCount = 1,
+                .pBindings = &image_binding,
+            };
+
+            image_layout_ = device_.createDescriptorSetLayout(image_layout_info);
+
+            // frame allocated sets
+            std::vector<vk::DescriptorSetLayout> frame_layouts(frame_max_sets_, frame_layout_);
+
+            vk::DescriptorSetAllocateInfo frame_alloc_info{
+                .descriptorPool = pool_,
+                .descriptorSetCount = frame_max_sets_,
+                .pSetLayouts = frame_layouts.data(),
+            };
+
+            frame_sets_ = device_.allocateDescriptorSets(frame_alloc_info);
         }
 
         DescriptorManager::~DescriptorManager()
-        {
-            destroy_layouts();
-            destroy_pools();
-        }
-
-        void DescriptorManager::create_pools()
-        {
-            // gather up all the pool sizes
-            // update this array when adding more pool sizes
-            const std::array<vk::DescriptorPoolSize, 1> pool_sizes = {uniform_pool_size_};
-
-            vk::DescriptorPoolCreateInfo create_info{
-                .maxSets = max_sets_per_pool_,
-                .poolSizeCount = (std::uint32_t)pool_sizes.size(),
-                .pPoolSizes = pool_sizes.data(),
-            };
-
-            pool_ = device_.createDescriptorPool(create_info);
-            if (!pool_)
-            {
-                std::cerr << "Failed to create descriptor pool\n";
-            }
-        }
-
-        void DescriptorManager::create_layouts()
-        {
-            const vk::DescriptorSetLayoutBinding uniform_binding{
-                .binding = 0,
-                .descriptorType = vk::DescriptorType::eUniformBuffer,
-                .descriptorCount = 1,
-                .stageFlags = vk::ShaderStageFlagBits::eVertex,
-            };
-
-            const vk::DescriptorSetLayoutCreateInfo uniform_layout_info{
-                .bindingCount = 1,
-                .pBindings = &uniform_binding,
-            };
-
-            uniform_layout_ = device_.createDescriptorSetLayout(uniform_layout_info);
-        }
-
-        void DescriptorManager::destroy_layouts()
-        {
-            if (uniform_layout_)
-            {
-                device_.destroyDescriptorSetLayout(uniform_layout_);
-                uniform_layout_ = nullptr;
-            }
-        }
-
-        void DescriptorManager::destroy_pools()
         {
             if (pool_)
             {
                 device_.destroyDescriptorPool(pool_);
                 pool_ = nullptr;
             }
+
+            if (frame_layout_)
+            {
+                device_.destroyDescriptorSetLayout(frame_layout_);
+                frame_layout_ = nullptr;
+            }
+
+            if (image_layout_)
+            {
+                device_.destroyDescriptorSetLayout(image_layout_);
+                image_layout_ = nullptr;
+            }
+        }
+
+        vk::DescriptorSet DescriptorManager::allocate_image_set()
+        {
+            vk::DescriptorSetAllocateInfo alloc_info{
+                .descriptorPool = pool_,
+                .descriptorSetCount = 1,
+                .pSetLayouts = &image_layout_,
+            };
+
+            return device_.allocateDescriptorSets(alloc_info).front();
+        }
+
+        void DescriptorManager::write_image_set(vk::DescriptorSet set, uint32_t binding,
+                                                vk::ImageView view, vk::Sampler sampler,
+                                                vk::ImageLayout layout) const
+        {
+            vk::DescriptorImageInfo info{sampler, view, layout};
+
+            vk::WriteDescriptorSet w{};
+            w.dstSet = set;
+            w.dstBinding = binding;
+            w.descriptorType = vk::DescriptorType::eCombinedImageSampler;
+            w.descriptorCount = 1;
+            w.pImageInfo = &info;
+
+            device_.updateDescriptorSets(w, {});
+        }
+
+        vk::DescriptorSet DescriptorManager::frame_set(uint32_t frame_index) const
+        {
+            return frame_sets_[frame_index];
         }
 
     } // namespace raii

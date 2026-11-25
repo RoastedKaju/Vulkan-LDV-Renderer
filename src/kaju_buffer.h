@@ -63,72 +63,53 @@ namespace kaju
         };
 
         template <typename T>
-        class UniformBuffer
+        class PerFrameBuffer
         {
         public:
-            UniformBuffer(DeviceManager &device_manager, vk::DescriptorPool pool, vk::DescriptorSetLayout layout)
+            PerFrameBuffer(DeviceManager &device_manager, uint32_t binding)
             {
-                device_manager_ = &device_manager;
-
-                BufferCreationStruct creation{
-                    .memory_type = BufferMemoryType::CPU_TO_GPU,
-                    .size = sizeof(T),
-                    .usage = vk::BufferUsageFlagBits::eUniformBuffer,
-                };
+                BufferCreationStruct creation{};
+                creation.size = sizeof(T);
+                creation.usage = vk::BufferUsageFlagBits::eUniformBuffer;
+                creation.memory_type = BufferMemoryType::CPU_TO_GPU;
 
                 buffers_.reserve(config::FRAMES_IN_FLIGHT);
-                for (std::uint32_t i = 0; i < config::FRAMES_IN_FLIGHT; ++i)
+                for (uint32_t i = 0; i < config::FRAMES_IN_FLIGHT; ++i)
                 {
                     buffers_.emplace_back(device_manager, creation);
                 }
 
-                // allocate sets
-                std::vector<vk::DescriptorSetLayout> layouts(config::FRAMES_IN_FLIGHT, layout);
-                vk::DescriptorSetAllocateInfo alloc_info{
-                    .descriptorPool = pool,
-                    .descriptorSetCount = (std::uint32_t)layouts.size(),
-                    .pSetLayouts = layouts.data(),
-                };
+                // connect to descriptor managers frame sets
+                const auto *descriptor_manager = device_manager.get_descriptor_manager();
 
-                desc_sets_ = device_manager.get_device().allocateDescriptorSets(alloc_info);
+                std::array<vk::DescriptorBufferInfo, config::FRAMES_IN_FLIGHT> buffer_infos;
+                std::array<vk::WriteDescriptorSet, config::FRAMES_IN_FLIGHT> writes;
 
-                for (std::size_t i = 0; i < config::FRAMES_IN_FLIGHT; ++i)
+                for (uint32_t i = 0; i < config::FRAMES_IN_FLIGHT; ++i)
                 {
-                    vk::DescriptorBufferInfo buffer_info{
-                        .buffer = buffers_[i].get_buffer(),
-                        .offset = 0,
-                        .range = sizeof(T),
-                    };
+                    buffer_infos[i] = vk::DescriptorBufferInfo{buffers_[i].get_buffer(), 0, sizeof(T)};
 
-                    vk::WriteDescriptorSet descriptor_write{
-                        .dstSet = desc_sets_[i],
-                        .dstBinding = 0,
-                        .dstArrayElement = 0,
-                        .descriptorCount = 1,
-                        .descriptorType = vk::DescriptorType::eUniformBuffer,
-                        .pBufferInfo = &buffer_info,
-                    };
-
-                    device_manager.get_device().updateDescriptorSets(descriptor_write, {});
+                    writes[i] = vk::WriteDescriptorSet{};
+                    writes[i].dstSet = descriptor_manager->frame_set(i);
+                    writes[i].dstBinding = binding;
+                    writes[i].descriptorType = vk::DescriptorType::eUniformBuffer;
+                    writes[i].descriptorCount = 1;
+                    writes[i].pBufferInfo = &buffer_infos[i];
                 }
+
+                device_manager.get_device().updateDescriptorSets(writes, {});
             }
 
-            void write(std::uint32_t frame, const T &value)
+            void update(uint32_t frame, const T &value)
             {
-                buffers_.at(frame).write(&value, sizeof(T));
+                buffers_[frame].write(&value, sizeof(T));
             }
 
-            vk::Buffer get_buffer(const std::uint32_t frame) const { return buffers_.at(frame).get_buffer(); }
+            vk::Buffer buffer(uint32_t frame) const { return buffers_[frame].get_buffer(); }
             static constexpr vk::DeviceSize size() { return sizeof(T); }
-            std::vector<vk::DescriptorSet> &get_desc_sets() const { return desc_sets_; }
-            vk::DescriptorSet get_desc_set(const std::uint32_t frame) { return desc_sets_.at(frame); }
 
         private:
-            DeviceManager *device_manager_;
-
             std::vector<Buffer> buffers_;
-            std::vector<vk::DescriptorSet> desc_sets_;
         };
-
     } // namespace raii
 } // namespace kaju

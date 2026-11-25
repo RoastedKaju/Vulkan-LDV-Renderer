@@ -59,7 +59,7 @@ namespace kaju
     struct Vertex
     {
         glm::vec2 position;
-        glm::vec3 color;
+        glm::vec2 uv;
 
         inline static vk::VertexInputBindingDescription get_binding_description()
         {
@@ -84,8 +84,8 @@ namespace kaju
                     {
                         .location = 1,
                         .binding = 0,
-                        .format = vk::Format::eR32G32B32Sfloat,
-                        .offset = offsetof(Vertex, color),
+                        .format = vk::Format::eR32G32Sfloat,
+                        .offset = offsetof(Vertex, uv),
                     },
                 },
             };

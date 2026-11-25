@@ -21,6 +21,7 @@
 // TODO: move constructors for image
 // TODO: convert uniform buffer back to non-template
 // TODO: remake descriptor manager so sets are also decoupled from uniform buffer
+// TODO: check vulkan tutorial for alignment for GLM
 
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 600;
@@ -33,10 +34,10 @@ static void framebuffer_resized(GLFWwindow *window, int width, int height)
 
 // quad vertices
 constexpr std::array<kaju::Vertex, 4> quad_verts = {
-    kaju::Vertex{glm::vec2{-0.5f, 0.5f}, glm::vec3{1.0f, 0.0f, 0.0f}},
-    kaju::Vertex{glm::vec2{-0.5f, -0.5f}, glm::vec3{0.0f, 0.0f, 1.0f}},
-    kaju::Vertex{glm::vec2{0.5f, -0.5f}, glm::vec3{0.0f, 1.0f, 0.0f}},
-    kaju::Vertex{glm::vec2{0.5f, 0.5f}, glm::vec3{1.0f, 1.0f, 0.0f}},
+    kaju::Vertex{glm::vec2{-0.5f, 0.5f}, glm::vec2{0.0f, 0.0f}},  // top-left
+    kaju::Vertex{glm::vec2{-0.5f, -0.5f}, glm::vec2{0.0f, 1.0f}}, // bottom-left
+    kaju::Vertex{glm::vec2{0.5f, -0.5f}, glm::vec2{1.0f, 1.0f}},  // bottom-right
+    kaju::Vertex{glm::vec2{0.5f, 0.5f}, glm::vec2{1.0f, 0.0f}},   // top-right
 };
 // indices
 constexpr std::array<uint16_t, 6> quad_indices = {0, 1, 2, 2, 3, 0};
@@ -85,13 +86,8 @@ int main()
     const auto code = kaju::read_bytes_from_file("shaders/quad.spv");
     const auto module = kaju::create_shader_module(device_manager.get_device(), code);
 
-    // get pool and layouts
-    const auto pool = device_manager.get_descriptor_manager()->get_pool();
-    const auto uniform_layout = device_manager.get_descriptor_manager()->get_uniform_set_layout();
-
-    // uniform buffer
-    kaju::raii::UniformBuffer<kaju::UBOModelViewProjection> ubo{device_manager, pool, uniform_layout};
-    kaju::raii::UniformBuffer<kaju::UBOColor> ubo_color{device_manager, pool, uniform_layout};
+    // frame uniform buffer
+    kaju::raii::PerFrameBuffer<kaju::UBOModelViewProjection> mvp_ubo{device_manager, 0};
 
     // vertex buffer
     kaju::BufferCreationStruct vertex_buffer_creation{
@@ -126,6 +122,8 @@ int main()
     };
     kaju::raii::Image tower_image{device_manager, tower_image_creation};
     tower_image.write(image_data);
+    device_manager.get_descriptor_manager()->image_set_temp = device_manager.get_descriptor_manager()->allocate_image_set();
+    device_manager.get_descriptor_manager()->write_image_set(device_manager.get_descriptor_manager()->image_set_temp, 0, tower_image.get_view(), linear_sampler.get_sampler());
 
     // default pipeline
     kaju::raii::Pipeline pipeline{device_manager};
@@ -135,7 +133,10 @@ int main()
     const std::vector<vk::VertexInputBindingDescription> bindings = {kaju::Vertex::get_binding_description()};
     const auto attr_descriptions = kaju::Vertex::get_attribute_descriptions();
     const std::vector<vk::VertexInputAttributeDescription> attributes(attr_descriptions.begin(), attr_descriptions.end());
-    const std::vector<vk::DescriptorSetLayout> desc_set_layouts = {uniform_layout, uniform_layout};
+    const std::vector<vk::DescriptorSetLayout> desc_set_layouts = {
+        device_manager.get_descriptor_manager()->get_frame_layout(),
+        device_manager.get_descriptor_manager()->get_image_layout(),
+    };
     kaju::PipelineCreationStruct pipeline_creation{
         .vertex_bindings = bindings,
         .vertex_attributes = attributes,
@@ -159,7 +160,7 @@ int main()
             continue;
         }
 
-        renderer.draw(curr_surface, &pipeline, &vertex_buffer, &index_buffer, &ubo, &ubo_color);
+        renderer.draw(curr_surface, &pipeline, &vertex_buffer, &index_buffer, &mvp_ubo);
     }
 
     device_manager.wait_idle();

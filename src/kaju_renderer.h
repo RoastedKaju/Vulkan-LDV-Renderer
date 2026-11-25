@@ -17,7 +17,7 @@ namespace kaju
         class Pipeline;
         class Buffer;
         template <typename T>
-        class UniformBuffer;
+        class PerFrameBuffer;
 
         class Renderer
         {
@@ -28,8 +28,7 @@ namespace kaju
             Renderer(const Renderer &) = delete;
             Renderer &operator=(const Renderer &) = delete;
 
-            bool draw(Surface *surface, Pipeline *pipeline, Buffer *vert_buffer, Buffer *index_buffer,
-                      UniformBuffer<UBOModelViewProjection> *ubo, UniformBuffer<UBOColor> *ubo_color);
+            bool draw(Surface *surface, Pipeline *pipeline, Buffer *vert_buffer, Buffer *index_buffer, PerFrameBuffer<UBOModelViewProjection> *ubo);
 
         private:
             struct FrameSlot
@@ -43,8 +42,7 @@ namespace kaju
                         Surface *surface, Pipeline *pipeline,
                         Buffer *vert_buffer, Buffer *index_buffer,
                         std::uint32_t image_index,
-                        UniformBuffer<UBOModelViewProjection> *ubo,
-                        UniformBuffer<UBOColor> *ubo_color);
+                        PerFrameBuffer<UBOModelViewProjection> *ubo);
 
             DeviceManager *device_manager_ = nullptr;
 
