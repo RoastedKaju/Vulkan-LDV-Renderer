@@ -26,6 +26,17 @@ namespace kaju
         DeviceManager::DeviceManager(const DeviceManagerCreationStruct &creation)
         {
             creation_ = creation;
+
+            // loader
+            if (!loader_.success())
+            {
+                std::cerr << "orc: could not load the Vulkan loader. Is a Vulkan driver installed?\n";
+                return;
+            }
+
+            const auto get_instance_proc_addr = loader_.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr");
+            VULKAN_HPP_DEFAULT_DISPATCHER.init(get_instance_proc_addr);
+
             instance_ = create_instance();
             debug_messenger_ = setup_debug_messenger();
             physical_device_ = pick_physical_device();
@@ -263,30 +274,8 @@ namespace kaju
                     }
                 }
 
-                // check if physical device supports the required features
-                auto features = physical_device.template getFeatures2<vk::PhysicalDeviceFeatures2,
-                                                                      vk::PhysicalDeviceVulkan11Features,
-                                                                      vk::PhysicalDeviceVulkan12Features,
-                                                                      vk::PhysicalDeviceVulkan13Features,
-                                                                      // allows us to change cull mode, depth test without building new pipelines
-                                                                      vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
-
-                bool sampler_anisotropy = features.template get<vk::PhysicalDeviceFeatures2>().features.samplerAnisotropy;
-                bool shader_draw = features.template get<vk::PhysicalDeviceVulkan11Features>().shaderDrawParameters;
-                bool timeline_semaphore = features.template get<vk::PhysicalDeviceVulkan12Features>().timelineSemaphore;
-                bool dynamic_rendering = features.template get<vk::PhysicalDeviceVulkan13Features>().dynamicRendering;
-                bool synchronization2 = features.template get<vk::PhysicalDeviceVulkan13Features>().synchronization2;
-                bool extended_dynamic_state = features.template get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>().extendedDynamicState;
-
-                bool supports_features = (!creation_.device_features.sampler_anisotropy || sampler_anisotropy) &&
-                                         (!creation_.device_features.shader_draw_parameters || shader_draw) &&
-                                         (!creation_.device_features.timeline_semaphore || timeline_semaphore) &&
-                                         (!creation_.device_features.dynamic_rendering || dynamic_rendering) &&
-                                         (!creation_.device_features.synchronization2 || synchronization2) &&
-                                         (!creation_.device_features.extended_dynamic_state || extended_dynamic_state);
-
                 // final validation check
-                if (supports_version && supports_required_families && supports_exts && supports_features)
+                if (supports_version && supports_required_families && supports_exts)
                 {
                     for (const auto &ext : creation_.device_extensions)
                     {
@@ -320,48 +309,39 @@ namespace kaju
                 .pQueuePriorities = &priority,
             };
 
-            // feature chain
-            vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT extended_dynamic_state_features{
-                .extendedDynamicState = creation_.device_features.extended_dynamic_state,
+            // define the profile we want to use
+            const VpProfileProperties profile = {
+                VP_KHR_ROADMAP_2022_NAME,
+                VP_KHR_ROADMAP_2022_SPEC_VERSION,
             };
 
-            vk::PhysicalDeviceVulkan13Features features13{
-                .pNext = &extended_dynamic_state_features,
-                .synchronization2 = creation_.device_features.synchronization2,
-                .dynamicRendering = creation_.device_features.dynamic_rendering,
-            };
-
-            vk::PhysicalDeviceVulkan12Features features12{
-                .pNext = &features13,
-                .timelineSemaphore = creation_.device_features.timeline_semaphore,
-            };
-
-            vk::PhysicalDeviceVulkan11Features features11{
-                .pNext = &features12,
-                .shaderDrawParameters = creation_.device_features.shader_draw_parameters,
-            };
-
-            vk::PhysicalDeviceFeatures2 features2{
-                .pNext = &features11,
-                .features = {
-                    .samplerAnisotropy = creation_.device_features.sampler_anisotropy,
-                },
-            };
-
-            vk::DeviceCreateInfo device_info{
-                .pNext = &features2,
-                .queueCreateInfoCount = 1,
-                .pQueueCreateInfos = &queue_info,
-                .enabledExtensionCount = (std::uint32_t)config::device_extensions.size(),
-                .ppEnabledExtensionNames = config::device_extensions.data(),
-            };
-
-            auto device = physical_device_.createDevice(device_info);
-            if (!device)
+            // check if profile is supported
+            VkBool32 supported = false;
+            vpGetPhysicalDeviceProfileSupport(instance_, physical_device_, &profile, &supported);
+            if (!supported)
             {
-                std::cerr << "Failed to create logical device\n";
+                std::cerr << "Roadmap 2022 profile is not supported on this device\n";
                 return nullptr;
             }
+
+            vk::DeviceCreateInfo device_info{};
+            device_info.setQueueCreateInfos(queue_info);
+            device_info.setPEnabledExtensionNames(config::device_extensions);
+
+            const VkDeviceCreateInfo c_device_info = device_info;
+            VpDeviceCreateInfo vp_info{};
+            vp_info.pCreateInfo = &c_device_info;
+            vp_info.enabledFullProfileCount = 1;
+            vp_info.pEnabledFullProfiles = &profile;
+
+            VkDevice raw_device = VK_NULL_HANDLE;
+            const VkResult result = vpCreateDevice(physical_device_, &vp_info, nullptr, &raw_device);
+            if (result != VK_SUCCESS)
+            {
+                std::cerr << "orc: failed to create the Vulkan device from the profile\n";
+                return nullptr;
+            }
+            auto device = vk::Device(raw_device);
 
             VULKAN_HPP_DEFAULT_DISPATCHER.init(device);
 
@@ -496,10 +476,14 @@ namespace kaju
             };
 
             frame_sets_ = device_.allocateDescriptorSets(frame_alloc_info);
+
+            create_bindless();
         }
 
         DescriptorManager::~DescriptorManager()
         {
+            destroy_bindless();
+
             if (pool_)
             {
                 device_.destroyDescriptorPool(pool_);
@@ -532,7 +516,7 @@ namespace kaju
 
         void DescriptorManager::write_image_set(vk::DescriptorSet set, uint32_t binding,
                                                 vk::ImageView view, vk::Sampler sampler,
-                                                vk::ImageLayout layout) const
+                                                vk::ImageLayout layout, uint32_t index) const
         {
             vk::DescriptorImageInfo info{sampler, view, layout};
 
@@ -542,6 +526,7 @@ namespace kaju
             w.descriptorType = vk::DescriptorType::eCombinedImageSampler;
             w.descriptorCount = 1;
             w.pImageInfo = &info;
+            w.dstArrayElement = index;
 
             device_.updateDescriptorSets(w, {});
         }
@@ -549,6 +534,75 @@ namespace kaju
         vk::DescriptorSet DescriptorManager::frame_set(uint32_t frame_index) const
         {
             return frame_sets_[frame_index];
+        }
+
+        void DescriptorManager::create_bindless()
+        {
+            vk::DescriptorSetLayoutBinding bindless_binding = {
+                .binding = 0,
+                .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                .descriptorCount = 4096, // table capacity
+                .stageFlags = vk::ShaderStageFlagBits::eFragment,
+                .pImmutableSamplers = nullptr,
+            };
+
+            vk::DescriptorBindingFlags binding_flags = vk::DescriptorBindingFlagBits::ePartiallyBound | vk::DescriptorBindingFlagBits::eUpdateAfterBind;
+
+            vk::DescriptorSetLayoutBindingFlagsCreateInfo binding_flags_info{
+                .bindingCount = 1,
+                .pBindingFlags = &binding_flags,
+            };
+
+            vk::DescriptorSetLayoutCreateInfo layout_info{
+                .pNext = &binding_flags_info,
+                .flags = vk::DescriptorSetLayoutCreateFlagBits::eUpdateAfterBindPool,
+                .bindingCount = 1,
+                .pBindings = &bindless_binding,
+            };
+
+            bindless_layout_ = device_.createDescriptorSetLayout(layout_info);
+
+            // creating pool
+            vk::DescriptorPoolSize pool_size{
+                .type = vk::DescriptorType::eCombinedImageSampler,
+                .descriptorCount = 4096,
+            };
+
+            vk::DescriptorPoolCreateInfo pool_info{
+                .flags = vk::DescriptorPoolCreateFlagBits::eUpdateAfterBind,
+                .maxSets = 1,
+                .poolSizeCount = 1,
+                .pPoolSizes = &pool_size,
+            };
+
+            bindless_pool_ = device_.createDescriptorPool(pool_info);
+
+            // allocate descriptor set
+            vk::DescriptorSetAllocateInfo alloc_info{
+                .descriptorPool = bindless_pool_,
+                .descriptorSetCount = 1,
+                .pSetLayouts = &bindless_layout_,
+            };
+
+            bindless_set_ = device_.allocateDescriptorSets(alloc_info).front();
+
+            std::cout << "Bindless textures pool created\n";
+        }
+
+        void DescriptorManager::destroy_bindless()
+        {
+            if (bindless_pool_)
+            {
+                device_.destroyDescriptorPool(bindless_pool_);
+                bindless_pool_ = nullptr;
+            }
+
+            if (bindless_layout_)
+            {
+                device_.destroyDescriptorSetLayout(bindless_layout_);
+            }
+
+            std::cout << "Bindless pool and layout destroyed\n";
         }
 
     } // namespace raii

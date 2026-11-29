@@ -12,6 +12,9 @@ ConstantBuffer<UBOModelViewProjection> ubo;
 [[vk::binding(0, 1)]]
 Sampler2D tex;
 
+[[vk::binding(0, 2)]]
+Sampler2D textures[4096];
+
 struct VSInput
 {
     float2 inPosition;
@@ -37,5 +40,9 @@ VSOutput vsMain(VSInput input)
 [shader("fragment")]
 float4 fsMain(VSOutput vertIn) : SV_Target
 {
-    return tex.Sample(vertIn.uv);
+    // hard coded index
+    uint textureIndex = 0;
+    return textures[textureIndex].Sample(vertIn.uv);
+
+    // return tex.Sample(vertIn.uv);
 }

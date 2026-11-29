@@ -3,6 +3,7 @@
 #include <kaju_config.h>
 
 #include <vulkan/vulkan.hpp>
+#include <vulkan/vulkan_profiles.hpp>
 #include <vk_mem_alloc.hpp>
 
 #include <string>
@@ -71,6 +72,7 @@ namespace kaju
 
             DeviceManagerCreationStruct creation_{};
 
+            vk::detail::DynamicLoader loader_;
             vk::Instance instance_{nullptr};
             vk::DebugUtilsMessengerEXT debug_messenger_{nullptr};
             vk::PhysicalDevice physical_device_{nullptr};
@@ -112,20 +114,31 @@ namespace kaju
             vk::DescriptorSet allocate_image_set();
             void write_image_set(vk::DescriptorSet set, uint32_t binding,
                                  vk::ImageView view, vk::Sampler sampler,
-                                 vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal) const;
+                                 vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal,
+                                 uint32_t index = 0) const;
             vk::DescriptorSet frame_set(uint32_t frame_index) const;
 
             vk::DescriptorSetLayout get_frame_layout() const { return frame_layout_; }
             vk::DescriptorSetLayout get_image_layout() const { return image_layout_; }
+            vk::DescriptorSetLayout get_bindless_layout() const { return bindless_layout_; }
+
+            vk::DescriptorSet get_bindless_set() const { return bindless_set_; }
 
             vk::DescriptorSet image_set_temp;
 
         private:
+            void create_bindless();
+            void destroy_bindless();
+
             vk::Device device_;
 
             vk::DescriptorPool pool_;
             vk::DescriptorSetLayout frame_layout_;
             vk::DescriptorSetLayout image_layout_;
+
+            vk::DescriptorPool bindless_pool_{nullptr};
+            vk::DescriptorSetLayout bindless_layout_{nullptr};
+            vk::DescriptorSet bindless_set_{nullptr};
 
             std::vector<vk::DescriptorPoolSize> pool_sizes_;
 

@@ -92,7 +92,8 @@ namespace kaju
             auto curr_time = std::chrono::high_resolution_clock::now();
             float time = std::chrono::duration<float, std::chrono::seconds::period>(curr_time - start_time).count();
             UBOModelViewProjection mvp{};
-            mvp.model = glm::rotate(glm::mat4(1.0f), time * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+
+            mvp.model = glm::rotate(glm::mat4(1.0f), 1.0f * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
             mvp.view = glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
             mvp.proj = glm::perspective(glm::radians(45.0f), static_cast<float>(swapchain->get_extent().width) / static_cast<float>(swapchain->get_extent().height), 0.1f, 10.0f);
             ubo->update(frame_index_, mvp);
@@ -214,6 +215,7 @@ namespace kaju
             const auto *descriptor_manager = device_manager_->get_descriptor_manager();
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->get_pipeline_layout(), 0, descriptor_manager->frame_set(frame_index_), {});
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->get_pipeline_layout(), 1, descriptor_manager->image_set_temp, {});
+            cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->get_pipeline_layout(), 2, descriptor_manager->get_bindless_set(), {});
             // cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->get_pipeline_layout(), 1, ubo_color->get_desc_set(frame_index_), {});
 
             cmd.setViewport(0, vk::Viewport{0.0f, (float)extent.height, (float)extent.width, -(float)extent.height, 0.0f, 1.0f});

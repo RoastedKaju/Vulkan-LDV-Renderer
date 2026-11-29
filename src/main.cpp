@@ -111,7 +111,7 @@ int main()
     index_buffer.write(quad_indices.data(), sizeof(quad_indices), 0);
 
     // images
-    const auto image_data = kaju::load_image_from_file("../../images/tower.jpg");
+    auto image_data = kaju::load_image_from_file("../../images/tower.jpg");
     kaju::ImageCreationStruct tower_image_creation{
         .extent = {image_data.width, image_data.height},
         .format = vk::Format::eR8G8B8A8Srgb,
@@ -125,6 +125,20 @@ int main()
     device_manager.get_descriptor_manager()->image_set_temp = device_manager.get_descriptor_manager()->allocate_image_set();
     device_manager.get_descriptor_manager()->write_image_set(device_manager.get_descriptor_manager()->image_set_temp, 0, tower_image.get_view(), linear_sampler.get_sampler());
 
+    // bindless image
+    image_data = kaju::load_image_from_file("../../images/smiley.jpg");
+    kaju::ImageCreationStruct smiley_image_creation{
+        .extent = {image_data.width, image_data.height},
+        .format = vk::Format::eR8G8B8A8Srgb,
+        .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
+        .aspect = vk::ImageAspectFlagBits::eColor,
+        .mip_levels = 1,
+        .samples = vk::SampleCountFlagBits::e1,
+    };
+    kaju::raii::Image smiley_image{device_manager, smiley_image_creation};
+    smiley_image.write(image_data);
+    device_manager.get_descriptor_manager()->write_image_set(device_manager.get_descriptor_manager()->get_bindless_set(), 0, smiley_image.get_view(), linear_sampler.get_sampler(), vk::ImageLayout::eShaderReadOnlyOptimal, 0);
+
     // default pipeline
     kaju::raii::Pipeline pipeline{device_manager};
     pipeline.add_shader({.stage = vk::ShaderStageFlagBits::eVertex, .module = module, .entry = "vsMain"});
@@ -136,6 +150,7 @@ int main()
     const std::vector<vk::DescriptorSetLayout> desc_set_layouts = {
         device_manager.get_descriptor_manager()->get_frame_layout(),
         device_manager.get_descriptor_manager()->get_image_layout(),
+        device_manager.get_descriptor_manager()->get_bindless_layout(),
     };
     kaju::PipelineCreationStruct pipeline_creation{
         .vertex_bindings = bindings,

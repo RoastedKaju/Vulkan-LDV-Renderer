@@ -69,7 +69,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 target_include_directories(${PROJECT_NAME} PRIVATE "src")
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
-    Vulkan::Headers
+    Vulkan::Vulkan
     glfw
     VulkanMemoryAllocator-Hpp::VulkanMemoryAllocator-Hpp
     glm::glm
@@ -77,9 +77,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
-    VK_NO_PROTOTYPES
     VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
-    VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1
+    VULKAN_HPP_DISPATCH_LOADER_DYNAMIC
+    VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
+    GLM_FORCE_DEPTH_ZERO_TO_ONE
 )
 
 if(WIN32)
