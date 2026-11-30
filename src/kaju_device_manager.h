@@ -3,7 +3,7 @@
 #include <kaju_config.h>
 
 #include <vulkan/vulkan.hpp>
-#include <vulkan/vulkan_profiles.hpp>
+#include <kaju_profile/vulkan_profiles.hpp>
 #include <vk_mem_alloc.hpp>
 
 #include <string>
@@ -18,14 +18,9 @@ namespace kaju
         std::vector<std::string> instance_layers;
         std::vector<std::string> instance_extensions;
 
-        std::vector<std::string> device_extensions;
-        config::DeviceFeatures device_features;
-
         // defaults come from config
         DeviceManagerCreationStruct() : instance_layers(config::instance_layers.begin(), config::instance_layers.end()),
-                                        instance_extensions(config::instance_extensions.begin(), config::instance_extensions.end()),
-                                        device_extensions(config::device_extensions.begin(), config::device_extensions.end()),
-                                        device_features(config::device_features) {}
+                                        instance_extensions(config::instance_extensions.begin(), config::instance_extensions.end()) {}
     };
 
     namespace raii
@@ -60,13 +55,16 @@ namespace kaju
             static vk::Semaphore create_timeline_semaphore(vk::Device device);
             static void destroy_timeline_semaphore(vk::Device device, vk::Semaphore semaphore);
 
+            void load_vulkan();
             vk::Instance create_instance();
             vk::DebugUtilsMessengerEXT setup_debug_messenger();
+            void create_capabilities();
             vk::PhysicalDevice pick_physical_device();
             vk::Device create_device();
             vma::Allocator create_allocator();
             void destroy_allocator();
             void destroy_device();
+            void destroy_capabilities();
             void destroy_debug_messenger();
             void destroy_instance();
 
@@ -75,6 +73,7 @@ namespace kaju
             vk::detail::DynamicLoader loader_;
             vk::Instance instance_{nullptr};
             vk::DebugUtilsMessengerEXT debug_messenger_{nullptr};
+            VpCapabilities capabilities_{VK_NULL_HANDLE};
             vk::PhysicalDevice physical_device_{nullptr};
             std::uint32_t universal_queue_family_{0};
             vk::Device device_{nullptr};

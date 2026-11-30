@@ -27,18 +27,10 @@ namespace kaju
         {
             creation_ = creation;
 
-            // loader
-            if (!loader_.success())
-            {
-                std::cerr << "orc: could not load the Vulkan loader. Is a Vulkan driver installed?\n";
-                return;
-            }
-
-            const auto get_instance_proc_addr = loader_.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr");
-            VULKAN_HPP_DEFAULT_DISPATCHER.init(get_instance_proc_addr);
-
+            load_vulkan();
             instance_ = create_instance();
             debug_messenger_ = setup_debug_messenger();
+            create_capabilities();
             physical_device_ = pick_physical_device();
             device_ = create_device();
             universal_queue_ = device_.getQueue(universal_queue_family_, 0);
@@ -54,6 +46,7 @@ namespace kaju
             destroy_allocator();
             destroy_timeline_semaphore(device_, timeline_semaphore_);
             destroy_device();
+            destroy_capabilities();
             destroy_debug_messenger();
             destroy_instance();
         }
@@ -158,11 +151,20 @@ namespace kaju
             device.destroySemaphore(semaphore);
         }
 
+        void DeviceManager::load_vulkan()
+        {
+            if (!loader_.success())
+            {
+                std::cerr << "orc: could not load the Vulkan loader. Is a Vulkan driver installed?\n";
+                return;
+            }
+
+            const auto get_instance_proc_addr = loader_.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr");
+            VULKAN_HPP_DEFAULT_DISPATCHER.init(get_instance_proc_addr);
+        }
+
         vk::Instance DeviceManager::create_instance()
         {
-            // loader
-            VULKAN_HPP_DEFAULT_DISPATCHER.init();
-
             // get required instance layers
             std::vector<const char *> inst_layers;
             if (!get_required_inst_layers(creation_, inst_layers))
@@ -226,107 +228,98 @@ namespace kaju
             return debug_messenger;
         }
 
+        void DeviceManager::create_capabilities()
+        {
+            VpCapabilitiesCreateInfo info{};
+            info.apiVersion = VK_API_VERSION_1_3;
+            info.flags = VP_PROFILE_CREATE_STATIC_BIT;
+            info.pVulkanFunctions = nullptr;
+
+            const VkResult result = vpCreateCapabilities(&info, nullptr, &capabilities_);
+            if (result != VK_SUCCESS)
+            {
+                throw std::runtime_error("failed to create the Vulkan Profiles capabilities object.");
+            }
+        }
+
         vk::PhysicalDevice DeviceManager::pick_physical_device()
         {
-            // list all graphics cards
-            auto physical_devices = instance_.enumeratePhysicalDevices();
-            if (physical_devices.empty())
+            constexpr VpProfileProperties profile{
+                .profileName = VP_KAJU_PROFILE_NAME,
+                .specVersion = VP_KAJU_PROFILE_SPEC_VERSION,
+            };
+
+            const std::vector<vk::PhysicalDevice> devices = instance_.enumeratePhysicalDevices();
+            if (devices.empty())
             {
-                std::cerr << "Failed to find GPUs with vulkan support\n";
+                std::cerr << "No Vulkan capable GPU found\n";
                 return nullptr;
             }
 
-            for (auto physical_device : physical_devices)
+            vk::PhysicalDevice best;
+            int best_score = 0;
+            std::string rejected;
+
+            for (const auto &device : devices)
             {
-                bool supports_version = physical_device.getProperties().apiVersion >= vk::ApiVersion13;
+                auto properties = device.getProperties();
 
-                // check for queue families
-                auto queue_families = physical_device.getQueueFamilyProperties();
-                bool supports_required_families = false;
-                for (const auto &queue_family : queue_families)
+                VkBool32 supported = VK_FALSE;
+                const VkResult result = vpGetPhysicalDeviceProfileSupport(instance_, device, &profile, &supported);
+                if (result != VK_SUCCESS || supported != VK_TRUE)
                 {
-                    const auto required_families = vk::QueueFlagBits::eGraphics | vk::QueueFlagBits::eCompute;
-                    if (queue_family.queueFlags & required_families)
-                    {
-                        supports_required_families = true;
-                        break;
-                    }
+                    rejected += "\n  ";
+                    rejected += properties.deviceName.data();
+                    continue;
                 }
 
-                // check if all required physical device extensions are available
-                auto device_exts = physical_device.enumerateDeviceExtensionProperties();
-                bool supports_exts = true;
-                for (const auto &required_ext : creation_.device_extensions)
+                // prefer a discrete GPU
+                int score = 1;
+                if (properties.deviceType == vk::PhysicalDeviceType::eDiscreteGpu)
                 {
-                    bool found = false;
-                    for (const auto &device_ext : device_exts)
-                    {
-                        if (std::strcmp(device_ext.extensionName.data(), required_ext.c_str()) == 0)
-                        {
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found)
-                    {
-                        supports_exts = false;
-                        break;
-                    }
+                    score = 2;
                 }
-
-                // final validation check
-                if (supports_version && supports_required_families && supports_exts)
+                if (score > best_score)
                 {
-                    for (const auto &ext : creation_.device_extensions)
-                    {
-                        std::cout << "Adding device extension: " << ext << '\n';
-                    }
-                    std::cout << "Selected GPU: " << physical_device.getProperties().deviceName.data() << '\n';
-                    return physical_device;
+                    best = device;
+                    best_score = score;
                 }
             }
 
-            std::cerr << "Failed to find a suitable GPU meeting all requirements and features\n";
-            return nullptr;
+            if (best == nullptr)
+            {
+                std::cerr << "Failed to find a suitable GPU meeting all requirements and features\n";
+                return nullptr;
+            }
+
+            std::cout << "Selected GPU: " << best.getProperties().deviceName.data() << "\n";
+            return best;
         }
 
         vk::Device DeviceManager::create_device()
         {
-            // get graphics queue family
-            auto families = physical_device_.getQueueFamilyProperties();
-            for (uint32_t i = 0; i < families.size(); ++i)
+            const auto families = physical_device_.getQueueFamilyProperties();
+            for (std::uint32_t i = 0; i < families.size(); ++i)
             {
-                if (families[i].queueFlags & vk::QueueFlagBits::eGraphics)
+                auto flags = families[i].queueFlags;
+                if (flags & vk::QueueFlagBits::eGraphics && flags & vk::QueueFlagBits::eCompute)
                 {
                     universal_queue_family_ = i;
+                    break;
                 }
             }
 
             float priority = 1.0f;
-            vk::DeviceQueueCreateInfo queue_info{
-                .queueFamilyIndex = universal_queue_family_,
-                .queueCount = 1,
-                .pQueuePriorities = &priority,
-            };
-
-            // define the profile we want to use
-            const VpProfileProperties profile = {
-                VP_KHR_ROADMAP_2022_NAME,
-                VP_KHR_ROADMAP_2022_SPEC_VERSION,
-            };
-
-            // check if profile is supported
-            VkBool32 supported = false;
-            vpGetPhysicalDeviceProfileSupport(instance_, physical_device_, &profile, &supported);
-            if (!supported)
-            {
-                std::cerr << "Roadmap 2022 profile is not supported on this device\n";
-                return nullptr;
-            }
+            vk::DeviceQueueCreateInfo queue_info{.queueFamilyIndex = universal_queue_family_};
+            queue_info.setQueuePriorities(priority);
 
             vk::DeviceCreateInfo device_info{};
             device_info.setQueueCreateInfos(queue_info);
-            device_info.setPEnabledExtensionNames(config::device_extensions);
+
+            constexpr VpProfileProperties profile{
+                .profileName = VP_KAJU_PROFILE_NAME,
+                .specVersion = VP_KAJU_PROFILE_SPEC_VERSION,
+            };
 
             const VkDeviceCreateInfo c_device_info = device_info;
             VpDeviceCreateInfo vp_info{};
@@ -338,9 +331,10 @@ namespace kaju
             const VkResult result = vpCreateDevice(physical_device_, &vp_info, nullptr, &raw_device);
             if (result != VK_SUCCESS)
             {
-                std::cerr << "orc: failed to create the Vulkan device from the profile\n";
+                std::cerr << "";
                 return nullptr;
             }
+
             auto device = vk::Device(raw_device);
 
             VULKAN_HPP_DEFAULT_DISPATCHER.init(device);
@@ -390,6 +384,15 @@ namespace kaju
                 device_.destroy();
                 device_ = nullptr;
                 std::cout << "Device destroyed\n";
+            }
+        }
+
+        void DeviceManager::destroy_capabilities()
+        {
+            if (capabilities_ != VK_NULL_HANDLE)
+            {
+                vpDestroyCapabilities(capabilities_, nullptr);
+                capabilities_ = VK_NULL_HANDLE;
             }
         }
 

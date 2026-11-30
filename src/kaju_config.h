@@ -26,23 +26,6 @@ namespace kaju
             "VK_KHR_win32_surface",
         };
 
-        inline constexpr std::array device_extensions = {
-            "VK_KHR_swapchain",
-            "VK_EXT_extended_dynamic_state",
-        };
-
-        struct DeviceFeatures
-        {
-            bool sampler_anisotropy = true;
-            bool shader_draw_parameters = true;
-            bool dynamic_rendering = true;
-            bool extended_dynamic_state = true;
-            bool timeline_semaphore = true;
-            bool synchronization2 = true;
-        };
-
-        inline constexpr DeviceFeatures device_features{};
-
         struct SwapchainFeatures
         {
             vk::Format format = vk::Format::eB8G8R8A8Srgb;

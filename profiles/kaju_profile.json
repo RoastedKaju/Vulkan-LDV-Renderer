@@ -1,0 +1,46 @@
+{
+    "$schema": "https://schema.khronos.org/vulkan/profiles-0.8-latest.json#",
+    "capabilities": {
+        "kaju_caps": {
+            "extensions": {
+                "VK_KHR_swapchain": 1
+            },
+            "features": {
+                "VkPhysicalDeviceFeatures": {
+                    "shaderInt64": true,
+                    "samplerAnisotropy": true
+                },
+                "VkPhysicalDeviceVulkan11Features": {
+                    "shaderDrawParameters": true
+                },
+                "VkPhysicalDeviceVulkan12Features": {
+                    "bufferDeviceAddress": true,
+                    "scalarBlockLayout": true,
+                    "timelineSemaphore": true,
+                    "descriptorIndexing": true,
+                    "runtimeDescriptorArray": true,
+                    "descriptorBindingPartiallyBound": true,
+                    "shaderSampledImageArrayNonUniformIndexing": true,
+                    "descriptorBindingSampledImageUpdateAfterBind": true,
+                    "shaderStorageImageArrayNonUniformIndexing": true,
+                    "descriptorBindingStorageImageUpdateAfterBind": true
+                },
+                "VkPhysicalDeviceVulkan13Features": {
+                    "dynamicRendering": true,
+                    "synchronization2": true
+                }
+            }
+        }
+    },
+    "profiles": {
+        "VP_KAJU_profile": {
+            "version": 1,
+            "api-version": "1.3.0",
+            "label": "kaju profile",
+            "description": "Minimum GPU requirements.",
+            "capabilities": [
+                "kaju_caps"
+            ]
+        }
+    }
+}

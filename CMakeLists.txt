@@ -2,10 +2,36 @@ cmake_minimum_required(VERSION 3.24)
 
 project(LetsDoVulkan LANGUAGES C CXX)
 
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
 include(FetchContent)
 
 # find vulkan
 find_package(Vulkan REQUIRED)
+
+# vulkan profile generation
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+get_filename_component(VULKAN_SDK_DIR "${Vulkan_INCLUDE_DIR}/.." ABSOLUTE)
+set(VK_REGISTRY_DIR "${VULKAN_SDK_DIR}/share/vulkan/registry")
+
+set(KAJU_PROFILE_DIR "${PROJECT_SOURCE_DIR}/profiles")
+set(KAJU_PROFILE_OUT_DIR "${PROJECT_BINARY_DIR}/generated/kaju_profile")
+set(KAJU_PROFILE_HEADER "${KAJU_PROFILE_OUT_DIR}/vulkan_profiles.hpp")
+
+file(MAKE_DIRECTORY "${KAJU_PROFILE_OUT_DIR}")
+
+add_custom_command(
+    OUTPUT "${KAJU_PROFILE_HEADER}"
+    COMMAND ${Python3_EXECUTABLE} "${VK_REGISTRY_DIR}/gen_profiles_solution.py"
+    --registry "${VK_REGISTRY_DIR}/vk.xml"
+    --input "${KAJU_PROFILE_DIR}"
+    --output-library-inc "${KAJU_PROFILE_OUT_DIR}"
+    DEPENDS "${KAJU_PROFILE_DIR}/kaju_profile.json"
+    COMMENT "Generating Vulkan Profiles header for VP_KAJU_profile"
+    VERBATIM
+)
 
 # GLFW
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "Build the GLFW example programs" FORCE)
@@ -42,6 +68,7 @@ add_subdirectory("vendor/stb")
 add_executable(${PROJECT_NAME})
 
 target_sources(${PROJECT_NAME} PRIVATE
+    "${KAJU_PROFILE_HEADER}"
     "src/main.cpp"
     "src/vulcan.cpp"
 
@@ -67,6 +94,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE "src")
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE "${PROJECT_BINARY_DIR}/generated")
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
     Vulkan::Vulkan
@@ -89,12 +117,6 @@ if(WIN32)
         NOMINMAX
     )
 endif()
-
-set_target_properties(${PROJECT_NAME} PROPERTIES
-    CXX_STANDARD 20
-    CXX_STANDARD_REQUIRED ON
-    CXX_EXTENSIONS OFF
-)
 
 # Post build
 find_program(SLANGC_EXECUTABLE slangc REQUIRED)
