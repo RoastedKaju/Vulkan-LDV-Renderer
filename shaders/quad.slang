@@ -17,7 +17,7 @@ Sampler2D textures[4096];
 
 struct VSInput
 {
-    float2 inPosition;
+    float3 inPosition;
     float2 inUV;
 };
 
@@ -31,7 +31,7 @@ struct VSOutput
 VSOutput vsMain(VSInput input)
 {
     VSOutput output;
-    float4 position = float4(input.inPosition, 0.0, 1.0);
+    float4 position = float4(input.inPosition, 1.0);
     output.position = mul(ubo.proj, mul(ubo.view, mul(ubo.model, position)));
     output.uv = input.inUV;
     return output;

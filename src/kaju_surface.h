@@ -13,6 +13,7 @@ namespace kaju
         class DeviceManager;
         class Surface;
         class Swapchain;
+        class Image;
 
         struct SurfaceManagerCreationStruct
         {
@@ -104,6 +105,9 @@ namespace kaju
             vk::Semaphore get_render_done_semaphore(std::size_t image_index) const { return render_done_semaphores_.at(image_index); }
             vk::Image get_image(std::size_t index) const { return swapchain_images_.at(index); }
             vk::ImageView get_image_view(std::size_t index) const { return swapchain_image_views_.at(index); }
+            vk::Image get_depth_image() const;
+            vk::ImageView get_depth_view() const;
+            vk::Format get_depth_format() const;
 
         private:
             static vk::SwapchainKHR create_swapchain(vk::PhysicalDevice physical_device,
@@ -123,6 +127,9 @@ namespace kaju
                                                      std::vector<vk::Semaphore> &out_render_done);
             static void destroy_swapchain_image_views(vk::Device device, std::vector<vk::ImageView> &views);
             static void destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain);
+            static vk::Format find_depth_format(vk::PhysicalDevice device);
+
+            void create_depth_image();
 
             Surface *surface_;
 
@@ -137,6 +144,7 @@ namespace kaju
             std::vector<vk::ImageView> swapchain_image_views_;
             std::vector<vk::Semaphore> acquire_semaphores_;     // max frames in flight
             std::vector<vk::Semaphore> render_done_semaphores_; // one per swapchain image
+            Image *depth_image_{nullptr};
         };
 #pragma endregion Swapchain
     } // namespace raii

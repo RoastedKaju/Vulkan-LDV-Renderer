@@ -32,15 +32,36 @@ static void framebuffer_resized(GLFWwindow *window, int width, int height)
     surface->get_swapchain()->on_framebuffer_resized(width, height);
 }
 
-// quad vertices
-constexpr std::array<kaju::Vertex, 4> quad_verts = {
-    kaju::Vertex{glm::vec2{-0.5f, 0.5f}, glm::vec2{0.0f, 0.0f}},  // top-left
-    kaju::Vertex{glm::vec2{-0.5f, -0.5f}, glm::vec2{0.0f, 1.0f}}, // bottom-left
-    kaju::Vertex{glm::vec2{0.5f, -0.5f}, glm::vec2{1.0f, 1.0f}},  // bottom-right
-    kaju::Vertex{glm::vec2{0.5f, 0.5f}, glm::vec2{1.0f, 0.0f}},   // top-right
+// quad vertices (two quads: z = 0.0f and z = -0.5f)
+constexpr std::array<kaju::Vertex, 8> quad_verts = {
+    // First quad (z = 0.0f)
+    kaju::Vertex{glm::vec3{-0.5f, 0.5f, 0.0f}, glm::vec2{0.0f, 0.0f}},  // 0: top-left
+    kaju::Vertex{glm::vec3{-0.5f, -0.5f, 0.0f}, glm::vec2{0.0f, 1.0f}}, // 1: bottom-left
+    kaju::Vertex{glm::vec3{0.5f, -0.5f, 0.0f}, glm::vec2{1.0f, 1.0f}},  // 2: bottom-right
+    kaju::Vertex{glm::vec3{0.5f, 0.5f, 0.0f}, glm::vec2{1.0f, 0.0f}},   // 3: top-right
+
+    // Second quad (z = -0.5f)
+    kaju::Vertex{glm::vec3{-0.5f, 0.0f, -0.5f}, glm::vec2{0.0f, 0.0f}},  // 4: top-left
+    kaju::Vertex{glm::vec3{-0.5f, -1.0f, -0.5f}, glm::vec2{0.0f, 1.0f}}, // 5: bottom-left
+    kaju::Vertex{glm::vec3{0.5f, -1.0f, -0.5f}, glm::vec2{1.0f, 1.0f}},  // 6: bottom-right
+    kaju::Vertex{glm::vec3{0.5f, 0.0f, -0.5f}, glm::vec2{1.0f, 0.0f}},   // 7: top-right
 };
-// indices
-constexpr std::array<uint16_t, 6> quad_indices = {0, 1, 2, 2, 3, 0};
+
+// indices (12 indices = 2 quads * 6 indices)
+constexpr std::array<uint16_t, 12> quad_indices = {
+    0,
+    1,
+    2,
+    2,
+    3,
+    0,
+    4,
+    5,
+    6,
+    6,
+    7,
+    4,
+};
 
 int main()
 {
@@ -152,9 +173,13 @@ int main()
         device_manager.get_descriptor_manager()->get_image_layout(),
         device_manager.get_descriptor_manager()->get_bindless_layout(),
     };
+
     kaju::PipelineCreationStruct pipeline_creation{
         .vertex_bindings = bindings,
         .vertex_attributes = attributes,
+        .depth_test = true,
+        .depth_write = true,
+        .depth_format = surface_manager.get_surface(0)->get_swapchain()->get_depth_format(),
         .color_formats = {surface_manager.get_surface(0)->get_swapchain()->get_format()},
         .blend = {kaju::create_pipeline_blend_opaque()},
         .set_layouts = desc_set_layouts,

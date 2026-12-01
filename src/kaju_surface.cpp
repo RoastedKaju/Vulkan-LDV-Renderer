@@ -1,6 +1,7 @@
 #include <kaju_surface.h>
 #include <kaju_device_manager.h>
 #include <kaju_config.h>
+#include <kaju_image.h>
 
 #include <iostream>
 
@@ -92,10 +93,18 @@ namespace kaju
             swapchain_images_ = get_swapchain_images(device, swapchain_);
             swapchain_image_views_ = create_swapchain_image_views(device, swapchain_images_, swapchain_format_);
             create_swapchain_semaphores(device, acquire_semaphores_, render_done_semaphores_, swapchain_images_.size());
+
+            create_depth_image();
         }
 
         Swapchain::~Swapchain()
         {
+            if (depth_image_)
+            {
+                delete depth_image_;
+                depth_image_ = nullptr;
+            }
+
             if (!swapchain_)
             {
                 return;
@@ -162,6 +171,9 @@ namespace kaju
 
             device_manager->wait_idle();
 
+            // destroy old depth image
+            delete depth_image_;
+
             // destroy old swapchain resources
             destroy_swapchain_semaphores(device, acquire_semaphores_, render_done_semaphores_);
             destroy_swapchain_image_views(device, swapchain_image_views_);
@@ -176,6 +188,8 @@ namespace kaju
                                           framebuffer_size_);
             destroy_swapchain(device, old_swapchain);
 
+            create_depth_image();
+
             // recreate resources for new swapchain
             swapchain_images_ = get_swapchain_images(device, swapchain_);
             swapchain_image_views_ = create_swapchain_image_views(device, swapchain_images_, swapchain_format_);
@@ -188,6 +202,21 @@ namespace kaju
 
             swapchain_needs_recreate_ = false;
             return true;
+        }
+
+        vk::Image Swapchain::get_depth_image() const
+        {
+            return depth_image_->get_image();
+        }
+
+        vk::ImageView Swapchain::get_depth_view() const
+        {
+            return depth_image_->get_view();
+        }
+
+        vk::Format Swapchain::get_depth_format() const
+        {
+            return depth_image_->get_format();
         }
 
         vk::SwapchainKHR Swapchain::create_swapchain(vk::PhysicalDevice physical_device,
@@ -371,6 +400,41 @@ namespace kaju
                 std::cout << "Swapchain destroyed\n";
             }
         }
+
+        vk::Format Swapchain::find_depth_format(vk::PhysicalDevice device)
+        {
+            const vk::Format candidates[] = {
+                vk::Format::eD32Sfloat,
+                vk::Format::eD32SfloatS8Uint,
+                vk::Format::eD24UnormS8Uint,
+            };
+            for (vk::Format f : candidates)
+            {
+                auto props = device.getFormatProperties(f);
+                if (props.optimalTilingFeatures & vk::FormatFeatureFlagBits::eDepthStencilAttachment)
+                {
+                    return f;
+                }
+            }
+            return vk::Format::eUndefined;
+        }
+
+        void Swapchain::create_depth_image()
+        {
+            auto device_manager = surface_->get_surface_manager()->get_device_manager();
+
+            ImageCreationStruct depth_creation{
+                .extent = swapchain_extent_,
+                .format = find_depth_format(device_manager->get_physical_device()),
+                .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
+                .aspect = vk::ImageAspectFlagBits::eDepth,
+                .mip_levels = 1,
+                .samples = vk::SampleCountFlagBits::e1,
+            };
+
+            depth_image_ = new Image(*device_manager, depth_creation);
+        }
+
 #pragma endregion Swapchain
     } // namespace raii
 

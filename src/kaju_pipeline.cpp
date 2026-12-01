@@ -66,6 +66,7 @@ namespace kaju
             vk::PipelineRenderingCreateInfo rendering_info{
                 .colorAttachmentCount = (uint32_t)creation.color_formats.size(),
                 .pColorAttachmentFormats = creation.color_formats.data(),
+                .depthAttachmentFormat = creation.depth_format,
             };
 
             // should match the size of color formats else validation will complain
@@ -80,6 +81,12 @@ namespace kaju
             vk::PipelineDynamicStateCreateInfo dynamic_state{
                 .dynamicStateCount = (uint32_t)creation.dynamic_states.size(),
                 .pDynamicStates = creation.dynamic_states.data(),
+            };
+
+            vk::PipelineDepthStencilStateCreateInfo depth_state{
+                .depthTestEnable = creation.depth_test,
+                .depthWriteEnable = creation.depth_write,
+                .depthCompareOp = creation.depth_compare,
             };
 
             vk::PipelineLayoutCreateInfo pipeline_layout_info{
@@ -120,6 +127,7 @@ namespace kaju
                 .pViewportState = &viewport_state,
                 .pRasterizationState = &rasterizer,
                 .pMultisampleState = &multisampling,
+                .pDepthStencilState = &depth_state,
                 .pColorBlendState = &color_blending,
                 .pDynamicState = &dynamic_state,
                 .layout = pipeline_layout_,

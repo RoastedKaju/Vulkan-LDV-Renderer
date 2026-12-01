@@ -41,7 +41,7 @@ namespace kaju
     // vertex
     struct Vertex
     {
-        glm::vec2 position;
+        glm::vec3 position;
         glm::vec2 uv;
 
         inline static vk::VertexInputBindingDescription get_binding_description()
@@ -61,7 +61,7 @@ namespace kaju
                     {
                         .location = 0,
                         .binding = 0,
-                        .format = vk::Format::eR32G32Sfloat,
+                        .format = vk::Format::eR32G32B32Sfloat,
                         .offset = offsetof(Vertex, position),
                     },
                     {

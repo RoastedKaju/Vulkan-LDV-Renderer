@@ -189,7 +189,7 @@ namespace kaju
                 cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
             };
 
-            // undefined -> attachment. src stage matches the acquire semaphore's wait stage.
+            // undefined -> color attachment. src stage matches the acquire semaphore's wait stage.
             transition(vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
                        vk::PipelineStageFlagBits2::eColorAttachmentOutput, {},
                        vk::PipelineStageFlagBits2::eColorAttachmentOutput,
@@ -203,11 +203,39 @@ namespace kaju
                 .clearValue = vk::ClearValue{vk::ClearColorValue{std::array{0.02f, 0.02f, 0.03f, 1.0f}}},
             };
 
+            // undefined -> depth attachment
+            vk::ImageMemoryBarrier2 depth_barrier{
+                .srcStageMask = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                                vk::PipelineStageFlagBits2::eLateFragmentTests,
+                .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                .dstStageMask = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                                vk::PipelineStageFlagBits2::eLateFragmentTests,
+                .dstAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                                 vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                .oldLayout = vk::ImageLayout::eUndefined,
+                .newLayout = vk::ImageLayout::eDepthAttachmentOptimal,
+                .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
+                .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
+                .image = swapchain->get_depth_image(),
+                .subresourceRange = {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1},
+            };
+
+            vk::RenderingAttachmentInfo depth{
+                .imageView = swapchain->get_depth_view(),
+                .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
+                .loadOp = vk::AttachmentLoadOp::eClear,
+                .storeOp = vk::AttachmentStoreOp::eDontCare,
+                .clearValue = vk::ClearValue{vk::ClearDepthStencilValue{1.0f, 0}},
+            };
+
+            cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &depth_barrier});
+
             cmd.beginRendering({
                 .renderArea = {{0, 0}, extent},
                 .layerCount = 1,
                 .colorAttachmentCount = 1,
                 .pColorAttachments = &color,
+                .pDepthAttachment = &depth,
             });
 
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->get_pipeline());
@@ -223,7 +251,7 @@ namespace kaju
 
             cmd.bindVertexBuffers(0, vert_buffer->get_buffer(), {0});
             cmd.bindIndexBuffer(index_buffer->get_buffer(), 0, vk::IndexType::eUint16);
-            cmd.drawIndexed(6, 1, 0, 0, 0);
+            cmd.drawIndexed(12, 1, 0, 0, 0);
             // cmd.draw(3, 1, 0, 0);
 
             cmd.endRendering();

@@ -135,6 +135,7 @@ namespace kaju
                 .initialLayout = vk::ImageLayout::eUndefined,
             };
 
+            // TODO: for depth image use .flags = vma::AllocationCreateFlagBits::eDedicatedMemory
             vma::AllocationCreateInfo alloc_info{.usage = vma::MemoryUsage::eAutoPreferDevice};
 
             std::tie(allocation_, image_) = device_manager_->get_allocator().createImage(create_info, alloc_info);
