@@ -50,6 +50,9 @@ namespace kaju
             Image(const Image &) = delete;
             Image &operator=(const Image &) = delete;
 
+            Image(Image &&other) noexcept;
+            Image &operator=(Image &&other) noexcept;
+
             void write(const ImageData &data);
 
             vk::Image get_image() const { return image_; }

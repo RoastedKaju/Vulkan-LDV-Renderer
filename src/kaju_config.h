@@ -42,6 +42,7 @@ namespace kaju
     struct Vertex
     {
         glm::vec3 position;
+        glm::vec3 normal;
         glm::vec2 uv;
 
         inline static vk::VertexInputBindingDescription get_binding_description()
@@ -54,9 +55,9 @@ namespace kaju
             return binding_desc;
         }
 
-        inline static std::array<vk::VertexInputAttributeDescription, 2> get_attribute_descriptions()
+        inline static std::array<vk::VertexInputAttributeDescription, 3> get_attribute_descriptions()
         {
-            std::array<vk::VertexInputAttributeDescription, 2> attribute_desc = {
+            std::array<vk::VertexInputAttributeDescription, 3> attribute_desc = {
                 {
                     {
                         .location = 0,
@@ -66,6 +67,12 @@ namespace kaju
                     },
                     {
                         .location = 1,
+                        .binding = 0,
+                        .format = vk::Format::eR32G32B32Sfloat,
+                        .offset = offsetof(Vertex, normal),
+                    },
+                    {
+                        .location = 2,
                         .binding = 0,
                         .format = vk::Format::eR32G32Sfloat,
                         .offset = offsetof(Vertex, uv),

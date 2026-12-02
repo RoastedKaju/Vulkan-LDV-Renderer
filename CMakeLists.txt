@@ -158,3 +158,4 @@ endfunction()
 
 add_slang_shader(${PROJECT_NAME} "triangle.slang" "triangle.spv")
 add_slang_shader(${PROJECT_NAME} "quad.slang" "quad.spv")
+add_slang_shader(${PROJECT_NAME} "mesh.slang" "mesh.spv")

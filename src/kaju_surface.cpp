@@ -101,8 +101,7 @@ namespace kaju
         {
             if (depth_image_)
             {
-                delete depth_image_;
-                depth_image_ = nullptr;
+                depth_image_.reset();
             }
 
             if (!swapchain_)
@@ -172,7 +171,7 @@ namespace kaju
             device_manager->wait_idle();
 
             // destroy old depth image
-            delete depth_image_;
+            depth_image_.reset();
 
             // destroy old swapchain resources
             destroy_swapchain_semaphores(device, acquire_semaphores_, render_done_semaphores_);
@@ -432,7 +431,7 @@ namespace kaju
                 .samples = vk::SampleCountFlagBits::e1,
             };
 
-            depth_image_ = new Image(*device_manager, depth_creation);
+            depth_image_ = std::make_unique<Image>(*device_manager, depth_creation);
         }
 
 #pragma endregion Swapchain

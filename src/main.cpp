@@ -13,6 +13,7 @@
 #include <kaju_renderer.h>
 #include <kaju_buffer.h>
 #include <kaju_image.h>
+#include <kaju_gltf_loader.hpp>
 
 // TODO: add swapchain creation struct to surface
 // TODO: maybe introduce a window class to get things like framebuffer size, is minimized and other swapchain reposibilities
@@ -34,17 +35,17 @@ static void framebuffer_resized(GLFWwindow *window, int width, int height)
 
 // quad vertices (two quads: z = 0.0f and z = -0.5f)
 constexpr std::array<kaju::Vertex, 8> quad_verts = {
-    // First quad (z = 0.0f)
-    kaju::Vertex{glm::vec3{-0.5f, 0.5f, 0.0f}, glm::vec2{0.0f, 0.0f}},  // 0: top-left
-    kaju::Vertex{glm::vec3{-0.5f, -0.5f, 0.0f}, glm::vec2{0.0f, 1.0f}}, // 1: bottom-left
-    kaju::Vertex{glm::vec3{0.5f, -0.5f, 0.0f}, glm::vec2{1.0f, 1.0f}},  // 2: bottom-right
-    kaju::Vertex{glm::vec3{0.5f, 0.5f, 0.0f}, glm::vec2{1.0f, 0.0f}},   // 3: top-right
+    // First quad (z = 0.0f, normal facing +Z)
+    kaju::Vertex{glm::vec3{-0.5f, 0.5f, 0.0f}, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec2{0.0f, 0.0f}},  // 0: top-left
+    kaju::Vertex{glm::vec3{-0.5f, -0.5f, 0.0f}, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec2{0.0f, 1.0f}}, // 1: bottom-left
+    kaju::Vertex{glm::vec3{0.5f, -0.5f, 0.0f}, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec2{1.0f, 1.0f}},  // 2: bottom-right
+    kaju::Vertex{glm::vec3{0.5f, 0.5f, 0.0f}, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec2{1.0f, 0.0f}},   // 3: top-right
 
-    // Second quad (z = -0.5f)
-    kaju::Vertex{glm::vec3{-0.5f, 0.0f, -0.5f}, glm::vec2{0.0f, 0.0f}},  // 4: top-left
-    kaju::Vertex{glm::vec3{-0.5f, -1.0f, -0.5f}, glm::vec2{0.0f, 1.0f}}, // 5: bottom-left
-    kaju::Vertex{glm::vec3{0.5f, -1.0f, -0.5f}, glm::vec2{1.0f, 1.0f}},  // 6: bottom-right
-    kaju::Vertex{glm::vec3{0.5f, 0.0f, -0.5f}, glm::vec2{1.0f, 0.0f}},   // 7: top-right
+    // Second quad (z = -0.5f, normal facing +Z)
+    kaju::Vertex{glm::vec3{-0.5f, 0.0f, -0.5f}, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec2{0.0f, 0.0f}},  // 4: top-left
+    kaju::Vertex{glm::vec3{-0.5f, -1.0f, -0.5f}, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec2{0.0f, 1.0f}}, // 5: bottom-left
+    kaju::Vertex{glm::vec3{0.5f, -1.0f, -0.5f}, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec2{1.0f, 1.0f}},  // 6: bottom-right
+    kaju::Vertex{glm::vec3{0.5f, 0.0f, -0.5f}, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec2{1.0f, 0.0f}},   // 7: top-right
 };
 
 // indices (12 indices = 2 quads * 6 indices)
@@ -104,32 +105,38 @@ int main()
     glfwSetFramebufferSizeCallback(window, &framebuffer_resized);
 
     // compile shaders
-    const auto code = kaju::read_bytes_from_file("shaders/quad.spv");
+    const auto code = kaju::read_bytes_from_file("shaders/mesh.spv");
     const auto module = kaju::create_shader_module(device_manager.get_device(), code);
 
     // frame uniform buffer
     kaju::raii::PerFrameBuffer<kaju::UBOModelViewProjection> mvp_ubo{device_manager, 0};
 
+    // load model
+    auto scene = kaju::load_gltf("../../models/damaged_helmet.glb");
+    std::cout << scene.meshes.size() << std::endl;
+    const auto &mesh = scene.meshes[0];
+    const size_t vertex_bytes = mesh.vertices.size() * sizeof(kaju::Vertex);
+    const size_t index_bytes = mesh.indices.size() * sizeof(uint32_t);
+
     // vertex buffer
     kaju::BufferCreationStruct vertex_buffer_creation{
         .memory_type = kaju::BufferMemoryType::GPU_ONLY,
-        .size = sizeof(quad_verts),
+        .size = vertex_bytes,
         .usage = vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst,
         .sharing_mode = vk::SharingMode::eExclusive,
     };
     kaju::raii::Buffer vertex_buffer{device_manager, vertex_buffer_creation};
-    // copy the data into buffer
-    vertex_buffer.write(quad_verts.data(), sizeof(quad_verts), 0);
+    vertex_buffer.write(mesh.vertices.data(), vertex_bytes, 0);
 
     // index buffer
     kaju::BufferCreationStruct index_buffer_creation{
         .memory_type = kaju::BufferMemoryType::CPU_TO_GPU,
-        .size = sizeof(quad_indices),
+        .size = index_bytes,
         .usage = vk::BufferUsageFlagBits::eIndexBuffer,
         .sharing_mode = vk::SharingMode::eExclusive,
     };
     kaju::raii::Buffer index_buffer{device_manager, index_buffer_creation};
-    index_buffer.write(quad_indices.data(), sizeof(quad_indices), 0);
+    index_buffer.write(mesh.indices.data(), index_bytes, 0);
 
     // images
     auto image_data = kaju::load_image_from_file("../../images/tower.jpg");
@@ -200,7 +207,7 @@ int main()
             continue;
         }
 
-        renderer.draw(curr_surface, &pipeline, &vertex_buffer, &index_buffer, &mvp_ubo);
+        renderer.draw(curr_surface, &pipeline, &vertex_buffer, &index_buffer, &mvp_ubo, (uint32_t)mesh.indices.size());
     }
 
     device_manager.wait_idle();

@@ -5,6 +5,7 @@
 #include <stb_image.h>
 
 #include <iostream>
+#include <utility>
 
 namespace kaju
 {
@@ -21,6 +22,29 @@ namespace kaju
         Image::~Image()
         {
             destroy();
+        }
+
+        Image::Image(Image &&other) noexcept : device_manager_(std::exchange(other.device_manager_, nullptr)),
+                                               creation_(other.creation_),
+                                               image_(std::exchange(other.image_, nullptr)),
+                                               view_(std::exchange(other.view_, nullptr)),
+                                               allocation_(std::exchange(other.allocation_, nullptr))
+        {
+        }
+
+        Image &Image::operator=(Image &&other) noexcept
+        {
+            if (this != &other)
+            {
+                destroy(); // release whatever we currently own
+
+                device_manager_ = std::exchange(other.device_manager_, nullptr);
+                creation_ = other.creation_;
+                image_ = std::exchange(other.image_, nullptr);
+                view_ = std::exchange(other.view_, nullptr);
+                allocation_ = std::exchange(other.allocation_, nullptr);
+            }
+            return *this;
         }
 
         void Image::write(const ImageData &data)

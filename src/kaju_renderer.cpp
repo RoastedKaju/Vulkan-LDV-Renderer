@@ -54,7 +54,8 @@ namespace kaju
             std::cout << "Renderer destroyed\n";
         }
 
-        bool Renderer::draw(Surface *surface, Pipeline *pipeline, Buffer *vert_buffer, Buffer *index_buffer, PerFrameBuffer<UBOModelViewProjection> *ubo)
+        bool Renderer::draw(Surface *surface, Pipeline *pipeline, Buffer *vert_buffer, Buffer *index_buffer,
+                            PerFrameBuffer<UBOModelViewProjection> *ubo, const std::uint32_t indices)
         {
             const auto swapchain = surface->get_swapchain();
 
@@ -101,7 +102,7 @@ namespace kaju
             // record, first wipe clean the old command pool
             // populate with fresh draw commands
             device.resetCommandPool(slot.pool);
-            record(slot.cmd, surface, pipeline, vert_buffer, index_buffer, image_index, ubo);
+            record(slot.cmd, surface, pipeline, vert_buffer, index_buffer, image_index, ubo, indices);
 
             // submit
             slot.timeline_value = device_manager_->next_timeline_value();
@@ -161,7 +162,8 @@ namespace kaju
                               Surface *surface, Pipeline *pipeline,
                               Buffer *vert_buffer, Buffer *index_buffer,
                               std::uint32_t image_index,
-                              PerFrameBuffer<UBOModelViewProjection> *ubo)
+                              PerFrameBuffer<UBOModelViewProjection> *ubo,
+                              const std::uint32_t indices)
         {
             const auto swapchain = surface->get_swapchain();
             const vk::Image image = swapchain->get_image(image_index);
@@ -250,8 +252,8 @@ namespace kaju
             cmd.setScissor(0, vk::Rect2D{{0, 0}, extent});
 
             cmd.bindVertexBuffers(0, vert_buffer->get_buffer(), {0});
-            cmd.bindIndexBuffer(index_buffer->get_buffer(), 0, vk::IndexType::eUint16);
-            cmd.drawIndexed(12, 1, 0, 0, 0);
+            cmd.bindIndexBuffer(index_buffer->get_buffer(), 0, vk::IndexType::eUint32);
+            cmd.drawIndexed(indices, 1, 0, 0, 0);
             // cmd.draw(3, 1, 0, 0);
 
             cmd.endRendering();

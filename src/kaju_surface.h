@@ -144,7 +144,7 @@ namespace kaju
             std::vector<vk::ImageView> swapchain_image_views_;
             std::vector<vk::Semaphore> acquire_semaphores_;     // max frames in flight
             std::vector<vk::Semaphore> render_done_semaphores_; // one per swapchain image
-            Image *depth_image_{nullptr};
+            std::unique_ptr<Image> depth_image_{nullptr};
         };
 #pragma endregion Swapchain
     } // namespace raii
