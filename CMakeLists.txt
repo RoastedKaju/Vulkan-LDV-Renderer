@@ -65,6 +65,9 @@ FetchContent_MakeAvailable(GLM)
 # STB
 add_subdirectory("vendor/stb")
 
+# cglTF
+add_subdirectory("vendor/cgltf" SYSTEM)
+
 add_executable(${PROJECT_NAME})
 
 target_sources(${PROJECT_NAME} PRIVATE
@@ -91,6 +94,9 @@ target_sources(${PROJECT_NAME} PRIVATE
 
     "src/kaju_image.cpp"
     "src/kaju_image.h"
+
+    "src/kaju_gltf_loader.cpp"
+    "src/kaju_gltf_loader.hpp"
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE "src")
@@ -102,6 +108,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     VulkanMemoryAllocator-Hpp::VulkanMemoryAllocator-Hpp
     glm::glm
     stb
+    cgltf
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
