@@ -94,8 +94,9 @@ namespace kaju
             float time = std::chrono::duration<float, std::chrono::seconds::period>(curr_time - start_time).count();
             UBOModelViewProjection mvp{};
 
-            mvp.model = glm::rotate(glm::mat4(1.0f), 1.0f * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-            mvp.view = glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+            mvp.model = glm::mat4(1.0f);
+            mvp.model = glm::rotate(mvp.model, glm::radians(90.0f), glm::vec3(1, 0, 0));
+            mvp.view = glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
             mvp.proj = glm::perspective(glm::radians(45.0f), static_cast<float>(swapchain->get_extent().width) / static_cast<float>(swapchain->get_extent().height), 0.1f, 10.0f);
             ubo->update(frame_index_, mvp);
 

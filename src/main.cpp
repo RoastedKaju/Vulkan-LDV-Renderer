@@ -115,8 +115,24 @@ int main()
     auto scene = kaju::load_gltf("../../models/damaged_helmet.glb");
     std::cout << scene.meshes.size() << std::endl;
     const auto &mesh = scene.meshes[0];
+    const auto &material = scene.materials.at(mesh.material_index);
+    const auto &helmet_data = scene.images.at(material.base_color_image);
     const size_t vertex_bytes = mesh.vertices.size() * sizeof(kaju::Vertex);
     const size_t index_bytes = mesh.indices.size() * sizeof(uint32_t);
+    // bindless image for base color
+    kaju::ImageCreationStruct helmet_image_creation{
+        .extent = {helmet_data.width, helmet_data.height},
+        .format = vk::Format::eR8G8B8A8Srgb,
+        .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
+        .aspect = vk::ImageAspectFlagBits::eColor,
+        .mip_levels = 1,
+        .samples = vk::SampleCountFlagBits::e1,
+    };
+    kaju::raii::Image helmet_image{device_manager, helmet_image_creation};
+    helmet_image.write(helmet_data);
+    device_manager.get_descriptor_manager()->write_image_set(device_manager.get_descriptor_manager()->get_bindless_set(), 0,
+                                                             helmet_image.get_view(), linear_sampler.get_sampler(),
+                                                             vk::ImageLayout::eShaderReadOnlyOptimal, 0);
 
     // vertex buffer
     kaju::BufferCreationStruct vertex_buffer_creation{
@@ -152,20 +168,6 @@ int main()
     tower_image.write(image_data);
     device_manager.get_descriptor_manager()->image_set_temp = device_manager.get_descriptor_manager()->allocate_image_set();
     device_manager.get_descriptor_manager()->write_image_set(device_manager.get_descriptor_manager()->image_set_temp, 0, tower_image.get_view(), linear_sampler.get_sampler());
-
-    // bindless image
-    image_data = kaju::load_image_from_file("../../images/smiley.jpg");
-    kaju::ImageCreationStruct smiley_image_creation{
-        .extent = {image_data.width, image_data.height},
-        .format = vk::Format::eR8G8B8A8Srgb,
-        .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
-        .aspect = vk::ImageAspectFlagBits::eColor,
-        .mip_levels = 1,
-        .samples = vk::SampleCountFlagBits::e1,
-    };
-    kaju::raii::Image smiley_image{device_manager, smiley_image_creation};
-    smiley_image.write(image_data);
-    device_manager.get_descriptor_manager()->write_image_set(device_manager.get_descriptor_manager()->get_bindless_set(), 0, smiley_image.get_view(), linear_sampler.get_sampler(), vk::ImageLayout::eShaderReadOnlyOptimal, 0);
 
     // default pipeline
     kaju::raii::Pipeline pipeline{device_manager};

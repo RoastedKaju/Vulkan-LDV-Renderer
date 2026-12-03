@@ -1,8 +1,7 @@
 #pragma once
 
 #include <kaju_config.h>
-
-#include <glm/glm.hpp>
+#include <kaju_image.h>
 
 #include <filesystem>
 #include <vector>
@@ -17,9 +16,16 @@ namespace kaju
         int material_index{-1};
     };
 
+    struct GltfMaterial
+    {
+        int base_color_image{-1};
+    };
+
     struct GltfScene
     {
         std::vector<MeshData> meshes;
+        std::vector<GltfMaterial> materials;
+        std::vector<ImageData> images;
     };
 
     GltfScene load_gltf(const std::filesystem::path &path);

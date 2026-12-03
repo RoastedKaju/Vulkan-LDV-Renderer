@@ -1,6 +1,11 @@
 #include <kaju_gltf_loader.hpp>
 
+#include <stb_image.h>
 #include <cgltf.h>
+#include <glm/glm.hpp>
+
+#include <stdexcept>
+#include <string>
 
 namespace kaju
 {
@@ -111,6 +116,35 @@ namespace kaju
         return mesh;
     }
 
+    static ImageData load_gltf_image(const cgltf_image &image, const std::filesystem::path &base_dir)
+    {
+        int w = 0, h = 0, channels = 0;
+        stbi_uc *pixels = nullptr;
+
+        if (image.buffer_view)
+        {
+            const uint8_t *bytes = static_cast<const uint8_t *>(image.buffer_view->buffer->data) + image.buffer_view->offset;
+            pixels = stbi_load_from_memory(bytes, static_cast<int>(image.buffer_view->size), &w, &h, &channels, STBI_rgb_alpha);
+        }
+        else if (image.uri)
+        {
+            std::string file = (base_dir / image.uri).string();
+            pixels = stbi_load(file.c_str(), &w, &h, &channels, STBI_rgb_alpha);
+        }
+
+        if (!pixels)
+        {
+            throw std::runtime_error("failed to decode glTF image");
+        }
+
+        ImageData result;
+        result.width = static_cast<uint32_t>(w);
+        result.height = static_cast<uint32_t>(h);
+        result.pixels.assign(pixels, pixels + static_cast<size_t>(w) * h * 4);
+        stbi_image_free(pixels);
+        return result;
+    }
+
     GltfScene load_gltf(const std::filesystem::path &path)
     {
         std::string path_string = path.string();
@@ -127,6 +161,7 @@ namespace kaju
 
         GltfScene scene;
 
+        // meshes
         for (cgltf_size m = 0; m < data->meshes_count; ++m)
         {
             const cgltf_mesh &mesh = data->meshes[m];
@@ -140,6 +175,30 @@ namespace kaju
 
                 scene.meshes.push_back(load_gltf_primitive(data, prim));
             }
+        }
+
+        // materials
+        for (cgltf_size i = 0; i < data->materials_count; ++i)
+        {
+            const cgltf_material &src = data->materials[i];
+            GltfMaterial material;
+
+            if (src.has_pbr_metallic_roughness)
+            {
+                const cgltf_texture *tex = src.pbr_metallic_roughness.base_color_texture.texture;
+                if (tex && tex->image)
+                {
+                    material.base_color_image = static_cast<int>(cgltf_image_index(data, tex->image));
+                }
+            }
+
+            scene.materials.push_back(material);
+        }
+
+        // images
+        for (cgltf_size i = 0; i < data->images_count; ++i)
+        {
+            scene.images.push_back(load_gltf_image(data->images[i], path.parent_path()));
         }
 
         // free data
