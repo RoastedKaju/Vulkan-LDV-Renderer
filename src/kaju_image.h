@@ -11,6 +11,7 @@ namespace kaju
         std::vector<std::uint8_t> pixels;
         std::uint32_t width{0};
         std::uint32_t height{0};
+        std::uint32_t mip_levels{1};
         vk::DeviceSize size() const { return pixels.size(); }
         bool valid() const { return !pixels.empty(); }
     };
@@ -103,5 +104,7 @@ namespace kaju
     } // namespace raii
 
     ImageData load_image_from_file(const char *file_path);
+
+    std::uint32_t calculate_mip_levels(std::uint32_t width, std::uint32_t height);
 
 } // namespace kaju

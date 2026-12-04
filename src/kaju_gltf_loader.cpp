@@ -140,6 +140,7 @@ namespace kaju
         ImageData result;
         result.width = static_cast<uint32_t>(w);
         result.height = static_cast<uint32_t>(h);
+        result.mip_levels = calculate_mip_levels(result.width, result.height);
         result.pixels.assign(pixels, pixels + static_cast<size_t>(w) * h * 4);
         stbi_image_free(pixels);
         return result;

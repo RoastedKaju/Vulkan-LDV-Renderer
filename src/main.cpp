@@ -91,7 +91,7 @@ int main()
     kaju::raii::Renderer renderer{device_manager};
 
     // sampler
-    kaju::raii::Sampler linear_sampler{device_manager, {}};
+    kaju::raii::Sampler linear_sampler{device_manager, {.max_anisotropy = 16.0f}};
 
     // add glfw surface to kaju
     VkSurfaceKHR surface;
@@ -123,9 +123,9 @@ int main()
     kaju::ImageCreationStruct helmet_image_creation{
         .extent = {helmet_data.width, helmet_data.height},
         .format = vk::Format::eR8G8B8A8Srgb,
-        .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
+        .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc,
         .aspect = vk::ImageAspectFlagBits::eColor,
-        .mip_levels = 1,
+        .mip_levels = helmet_data.mip_levels,
         .samples = vk::SampleCountFlagBits::e1,
     };
     kaju::raii::Image helmet_image{device_manager, helmet_image_creation};

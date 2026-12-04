@@ -6,6 +6,8 @@
 
 #include <iostream>
 #include <utility>
+#include <bit>
+#include <algorithm>
 
 namespace kaju
 {
@@ -74,8 +76,29 @@ namespace kaju
 
             cmd.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
 
-            const vk::ImageSubresourceRange range{creation_.aspect, 0, creation_.mip_levels, 0, 1};
-            // undefined -> transfer dst
+            // transitions a single mip level
+            auto transition = [&](std::uint32_t level,
+                                  vk::ImageLayout old_layout, vk::ImageLayout new_layout,
+                                  vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access,
+                                  vk::PipelineStageFlags2 dst_stage, vk::AccessFlags2 dst_access)
+            {
+                vk::ImageMemoryBarrier2 barrier{
+                    .srcStageMask = src_stage,
+                    .srcAccessMask = src_access,
+                    .dstStageMask = dst_stage,
+                    .dstAccessMask = dst_access,
+                    .oldLayout = old_layout,
+                    .newLayout = new_layout,
+                    .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
+                    .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
+                    .image = image_,
+                    .subresourceRange = {creation_.aspect, level, 1, 0, 1},
+                };
+                cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+            };
+
+            // undefined -> transfer dst (all mip levels at once)
+            const vk::ImageSubresourceRange all_levels{creation_.aspect, 0, creation_.mip_levels, 0, 1};
             vk::ImageMemoryBarrier2 to_transfer{
                 .srcStageMask = vk::PipelineStageFlagBits2::eNone,
                 .srcAccessMask = {},
@@ -86,7 +109,7 @@ namespace kaju
                 .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
                 .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
                 .image = image_,
-                .subresourceRange = range,
+                .subresourceRange = all_levels,
             };
             cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_transfer});
 
@@ -101,20 +124,46 @@ namespace kaju
             };
             cmd.copyBufferToImage(staging.get_buffer(), image_, vk::ImageLayout::eTransferDstOptimal, region);
 
-            // transfer dst -> shader read
-            vk::ImageMemoryBarrier2 to_shader{
-                .srcStageMask = vk::PipelineStageFlagBits2::eTransfer,
-                .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-                .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
-                .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
-                .oldLayout = vk::ImageLayout::eTransferDstOptimal,
-                .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
-                .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
-                .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
-                .image = image_,
-                .subresourceRange = range,
-            };
-            cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_shader});
+            // build the rest of the mip chain by blitting each level from the one above it
+            std::int32_t mip_w = static_cast<std::int32_t>(creation_.extent.width);
+            std::int32_t mip_h = static_cast<std::int32_t>(creation_.extent.height);
+
+            for (std::uint32_t i = 1; i < creation_.mip_levels; ++i)
+            {
+                // level i-1 is complete, so it becomes the blit source
+                transition(i - 1,
+                           vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eTransferSrcOptimal,
+                           vk::PipelineStageFlagBits2::eTransfer, vk::AccessFlagBits2::eTransferWrite,
+                           vk::PipelineStageFlagBits2::eTransfer, vk::AccessFlagBits2::eTransferRead);
+
+                const std::int32_t next_w = std::max(mip_w / 2, 1);
+                const std::int32_t next_h = std::max(mip_h / 2, 1);
+
+                vk::ImageBlit blit{};
+                blit.srcSubresource = vk::ImageSubresourceLayers{creation_.aspect, i - 1, 0, 1};
+                blit.srcOffsets[1] = vk::Offset3D{mip_w, mip_h, 1};
+                blit.dstSubresource = vk::ImageSubresourceLayers{creation_.aspect, i, 0, 1};
+                blit.dstOffsets[1] = vk::Offset3D{next_w, next_h, 1};
+
+                cmd.blitImage(image_, vk::ImageLayout::eTransferSrcOptimal,
+                              image_, vk::ImageLayout::eTransferDstOptimal,
+                              blit, vk::Filter::eLinear);
+
+                // level i-1 is finished, so make it readable by shaders
+                transition(i - 1,
+                           vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
+                           vk::PipelineStageFlagBits2::eTransfer, vk::AccessFlagBits2::eTransferRead,
+                           vk::PipelineStageFlagBits2::eFragmentShader, vk::AccessFlagBits2::eShaderSampledRead);
+
+                mip_w = next_w;
+                mip_h = next_h;
+            }
+
+            // the last level was only ever written to, never blitted from
+            transition(creation_.mip_levels - 1,
+                       vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
+                       vk::PipelineStageFlagBits2::eTransfer, vk::AccessFlagBits2::eTransferWrite,
+                       vk::PipelineStageFlagBits2::eFragmentShader, vk::AccessFlagBits2::eShaderSampledRead);
 
             cmd.end();
 
@@ -274,10 +323,16 @@ namespace kaju
         ImageData result;
         result.width = width;
         result.height = height;
+        result.mip_levels = calculate_mip_levels(result.width, result.height);
         result.pixels.assign(data, data + size_t(width) * height * 4);
         stbi_image_free(data); // freed here, so callers never touch stb
         std::cout << "Image loaded: " << file_path << '\n';
 
         return result;
+    }
+
+    std::uint32_t calculate_mip_levels(std::uint32_t width, std::uint32_t height)
+    {
+        return std::bit_width(std::max(width, height));
     }
 } // namespace kaju
