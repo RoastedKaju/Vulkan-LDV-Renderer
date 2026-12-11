@@ -1,54 +1,56 @@
-// mesh slang
+struct VSIn {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float3 color : COLOR;
+    [[vk::location(3)]] float2 uv : TEXCOORD0;
+};
 
-struct UBOModelViewProjection
-{
-    float4x4 model;
+struct VSOut {
+    float4 position : SV_Position;
+    float3 normal : TEXCOORD1;
+    float3 color : COLOR;
+    float2 uv : TEXCOORD0;
+};
+
+struct FrameData {
     float4x4 view;
     float4x4 proj;
-};
-[[vk::binding(0, 0)]]
-ConstantBuffer<UBOModelViewProjection> ubo;
-
-[[vk::binding(0, 1)]]
-Sampler2D tex;
-
-[[vk::binding(0, 2)]]
-Sampler2D textures[4096];
-
-struct VSInput
-{
-    float3 inPosition;
-    float3 inNormal;
-    float2 inUV;
+    float4x4 viewProj;
 };
 
-struct VSOutput
-{
-    float4 position : SV_Position;
-    float3 normal;
-    float2 uv;
+struct PushConstants {
+    FrameData *frame;   // offset 0
+    uint texture;       // offset 8
+    uint sampler;       // offset 12
+    float4x4 model;     // offset 16
 };
+[[vk::push_constant]] ConstantBuffer<PushConstants> pc;
+
+[[vk::binding(0, 0)]] Texture2D textures[];
+[[vk::binding(1, 0)]] SamplerState samplers[];
 
 [shader("vertex")]
-VSOutput vsMain(VSInput input)
-{
-    VSOutput output;
-    float4 position = float4(input.inPosition, 1.0);
-    output.position = mul(ubo.proj, mul(ubo.view, mul(ubo.model, position)));
-    output.normal = mul(ubo.model, float4(input.inNormal, 0.0)).xyz;
-    output.uv = input.inUV;
+VSOut vsMain(VSIn input) {
+    VSOut output;
+    float4 world_pos = mul(pc.model, float4(input.position, 1.0));
+    output.position = mul(pc.frame->viewProj, world_pos);
+
+    output.normal = mul((float3x3)pc.model, input.normal);
+
+    output.color = input.color;
+    output.uv = input.uv;
     return output;
 }
 
 [shader("fragment")]
-float4 fsMain(VSOutput vertIn) : SV_Target
-{
-    // hard coded index
-    uint textureIndex = 0;
-    float4 color = textures[textureIndex].Sample(vertIn.uv);
+float4 fsMain(VSOut input) : SV_Target {
+    float4 texel = textures[pc.texture].Sample(samplers[pc.sampler], input.uv);
 
-    // temporary directional light so the shape is readable
-    float3 lightDir = normalize(float3(0.5, 1.0, 0.8));
-    float diffuse = max(dot(normalize(vertIn.normal), lightDir), 0.0);
-    return float4(color.rgb * (0.2 + 0.8 * diffuse), color.a);
+    float3 n = normalize(input.normal);
+    float3 light_dir = normalize(float3(0.4, 0.8, 0.6)); // towards the light, world space
+    float diffuse = max(dot(n, light_dir), 0.0);
+    float3 lighting = float3(0.35, 0.25, 0.15) + diffuse;
+
+    float3 albedo = texel.rgb * input.color;
+    return float4(albedo * lighting, texel.a);
 }

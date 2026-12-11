@@ -1,0 +1,134 @@
+#pragma once
+
+#include <vulkan/vulkan.hpp>
+#include <vk_mem_alloc.hpp>
+
+namespace lets {
+    class Context;
+
+    struct RenderTargetDesc {
+        bool swapchain{false}; // color 0 is the acquired swapchain image
+        std::vector<vk::Format> color_formats; // owned color images (offscreen)
+        vk::Format depth_format{vk::Format::eUndefined}; // eUndefined = no depth
+        vk::Extent2D extent{}; // {0, 0} = follow the swapchain size
+    };
+
+    /**
+     * Raw image data, not Vulkan related
+     * For now always RGBA, 4 bytes
+     */
+    struct ImageData {
+        std::vector<std::uint8_t> pixels;
+        std::uint32_t width{0};
+        std::uint32_t height{0};
+    };
+
+    /**
+     * eTransferDst and eTransferSrc when mipped are added automatically
+     * Use eR8G8B8A8Srgb for albedo and emissive textures, use eR8G8B8A8Unorm for raw values like normals, roughness and metallic
+     */
+    struct ImageDesc {
+        vk::Extent2D extent{};
+        vk::Format format{vk::Format::eUndefined};
+        vk::ImageUsageFlags usage{};
+        std::uint32_t mip_levels{1};
+        vk::ImageAspectFlags aspect{vk::ImageAspectFlagBits::eColor};
+    };
+
+    struct SamplerDesc {
+        vk::Filter min_filter{vk::Filter::eLinear};
+        vk::Filter mag_filter{vk::Filter::eLinear};
+        vk::SamplerMipmapMode mipmap_mode{vk::SamplerMipmapMode::eLinear};
+        vk::SamplerAddressMode address_mode{vk::SamplerAddressMode::eRepeat}; // used for U, V and W
+
+        float max_anisotropy{1.0f}; // above 1 enables anisotropic filtering, clamped to the device limit
+        float min_lod{0.0f};
+        float max_lod{vk::LodClampNone}; // use the whole mip chain
+        float lod_bias{0.0f};
+
+        bool compare_enable{false}; // for shadow map sampling
+        vk::CompareOp compare_op{vk::CompareOp::eLess};
+
+        vk::BorderColor border_color{vk::BorderColor::eFloatOpaqueBlack}; // only used with eClampToBorder
+    };
+
+    class Sampler {
+    public:
+        void create(Context *ctx, const SamplerDesc &desc);
+
+        void destroy();
+
+        [[nodiscard]] vk::Sampler handle() const { return sampler_; }
+
+    private:
+        Context *context_{nullptr};
+        vk::Sampler sampler_{nullptr};
+    };
+
+    class Image {
+    public:
+        void create(Context *ctx, const ImageDesc &desc);
+
+        void destroy();
+
+        void set_data(const void *data, vk::DeviceSize size);
+
+        void set_layout(const vk::ImageLayout layout) { layout_ = layout; }
+
+        [[nodiscard]] vk::Image handle() const { return image_; }
+        [[nodiscard]] vk::ImageLayout layout() const { return layout_; }
+        [[nodiscard]] vk::ImageView view() const { return view_; }
+        [[nodiscard]] vk::Extent2D extent() const { return extent_; }
+        [[nodiscard]] vk::Format format() const { return format_; }
+        [[nodiscard]] std::uint32_t mip_levels() const { return mip_levels_; }
+        [[nodiscard]] vk::ImageAspectFlags aspect() const { return aspect_; }
+
+    private:
+        Context *context_{nullptr};
+        vk::Image image_{nullptr};
+        vk::ImageLayout layout_{vk::ImageLayout::eUndefined};
+        vma::Allocation allocation_{nullptr};
+        vk::ImageView view_{nullptr};
+        vk::Extent2D extent_{};
+        vk::Format format_{vk::Format::eUndefined};
+        std::uint32_t mip_levels_{1};
+        vk::ImageAspectFlags aspect_{vk::ImageAspectFlagBits::eColor};
+    };
+
+    class RenderTarget {
+    public:
+        static constexpr std::uint32_t max_colors = 8;
+
+        void create(Context *ctx, const RenderTargetDesc &desc);
+
+        void destroy();
+
+        // Called by renderer::begin_pass
+        void resize(vk::Extent2D extent);
+
+        [[nodiscard]] bool follows_swapchain() const { return desc_.extent.width == 0; }
+        [[nodiscard]] bool uses_swapchain() const { return desc_.swapchain; }
+        [[nodiscard]] bool has_depth() const { return desc_.depth_format != vk::Format::eUndefined; }
+        [[nodiscard]] vk::Format depth_format() const { return desc_.depth_format; }
+        [[nodiscard]] vk::Extent2D extent() const { return extent_; }
+        [[nodiscard]] std::span<Image> colors() { return colors_; }
+        [[nodiscard]] Image &depth() { return depth_; }
+
+    private:
+        void create_images(vk::Extent2D extent);
+
+        void destroy_images();
+
+        Context *context_{nullptr};
+        RenderTargetDesc desc_{};
+        vk::Extent2D extent_{};
+        std::vector<Image> colors_;
+        Image depth_{};
+    };
+
+    [[nodiscard]] constexpr std::uint32_t mip_levels(const std::uint32_t width, const std::uint32_t height) {
+        return static_cast<std::uint32_t>(std::bit_width(std::max(width, height)));
+    }
+
+    ImageData load_image(const std::string &path);
+}
