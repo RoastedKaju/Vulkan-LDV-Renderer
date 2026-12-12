@@ -34,6 +34,12 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 #include "LDVmesh.hpp"
 #include "LDVimgui.hpp"
 
+#include "samples/LDVtriangle.hpp"
+#include "samples/LDVquad.hpp"
+#include "samples/LDVdepth.hpp"
+
+// TODO: create scene loader for sponza
+// TODO: create free camera
 // TODO: move the transition and image barrier function to config and rename that file to LDV common
 // TODO: use descriptor to use UBO and SSBO directly instead of sending address via push constant
 // TODO: in dynamic rendering attachment for MSAA use .storeOp = vk::AttachmentStoreOp::eDontCare as we already marked it transient in render target
@@ -66,6 +72,13 @@ namespace {
 constexpr auto msaa_sample_count{vk::SampleCountFlagBits::e4};
 
 int main() {
+    // lets::samples::triangle_sample();
+    lets::samples::quad_sample();
+
+    return EXIT_SUCCESS;
+}
+
+static int main_backup() {
     lets::Context ctx{};
     ctx.initialize();
 
@@ -94,7 +107,7 @@ int main() {
     const std::uint32_t clamp_sampler_index = ctx.get_descriptor_manager().add_sampler(linear_clamp.handle());
 
     // model
-    auto scene = lets::load_gltf_scene("../models/helmet.glb");
+    auto scene = lets::load_gltf_scene("../resources/models/helmet.glb");
     lets::Mesh mesh{};
     mesh.create(&ctx, scene, scene.meshes.at(0));
     std::println("Total mesh count: {}", scene.meshes.size());
@@ -167,7 +180,7 @@ int main() {
     std::uint32_t fps_frames = 0;
     float fps = 0.0f;
 
-    while (!glfwWindowShouldClose(window.get_window())) {
+    while (!glfwWindowShouldClose(window.handle())) {
         glfwPollEvents();
 
         ++fps_frames;

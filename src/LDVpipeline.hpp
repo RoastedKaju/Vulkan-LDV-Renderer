@@ -81,5 +81,7 @@ namespace lets {
         vk::Pipeline pipeline_{nullptr};
         vk::PipelineLayout layout_{nullptr};
         vk::ShaderStageFlags push_stages_{};
+
+        bool has_set_layouts_{false};
     };
 }

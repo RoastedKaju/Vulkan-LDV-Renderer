@@ -97,6 +97,10 @@ target_sources(${PROJECT_NAME} PRIVATE
         "src/LDVmesh.hpp"
         "src/LDVimgui.cpp"
         "src/LDVimgui.hpp"
+
+        "src/samples/LDVtriangle.hpp"
+        "src/samples/LDVquad.hpp"
+        "src/samples/LDVdepth.hpp"
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE "src")
@@ -130,7 +134,7 @@ endif ()
 find_program(SLANGC_EXECUTABLE slangc REQUIRED)
 
 function(add_slang_shader TARGET_NAME SHADER_FILE OUTPUT_NAME)
-    set(SRC_PATH "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${SHADER_FILE}")
+    set(SRC_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/shaders/${SHADER_FILE}")
     set(OUT_DIR "$<TARGET_FILE_DIR:${TARGET_NAME}>/shaders")
     set(OUT_PATH "${OUT_DIR}/${OUTPUT_NAME}")
 
@@ -158,5 +162,6 @@ function(add_slang_shader TARGET_NAME SHADER_FILE OUTPUT_NAME)
 endfunction()
 
 add_slang_shader(${PROJECT_NAME} "triangle.slang" "triangle.spv")
+add_slang_shader(${PROJECT_NAME} "quad.slang" "quad.spv")
 add_slang_shader(${PROJECT_NAME} "mesh.slang" "mesh.spv")
 add_slang_shader(${PROJECT_NAME} "tonemap.slang" "tonemap.spv")

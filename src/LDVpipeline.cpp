@@ -76,6 +76,8 @@ namespace lets {
         context_ = ctx;
         const auto device = context_->get_device();
 
+        has_set_layouts_ = !desc.set_layouts.empty();
+
         // layout
         push_stages_ = desc.push_constant_stages;
 
@@ -198,6 +200,8 @@ namespace lets {
 
     void Pipeline::bind(const vk::CommandBuffer cmd) const {
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline_);
-        context_->get_descriptor_manager().bind(cmd, layout_); // bind the table
+        if (has_set_layouts_) {
+            context_->get_descriptor_manager().bind(cmd, layout_); // bind the table
+        }
     }
 }

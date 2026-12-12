@@ -42,7 +42,7 @@ namespace lets {
 
         void present(vk::Queue queue);
 
-        [[nodiscard]] GLFWwindow *get_window() const { return window_; }
+        [[nodiscard]] GLFWwindow *handle() const { return window_; }
         [[nodiscard]] vk::SurfaceKHR get_surface() const { return surface_; }
         [[nodiscard]] vk::SwapchainKHR get_swapchain() const { return swapchain_; }
         [[nodiscard]] vk::Format get_swapchain_format() const { return swapchain_format_; }

@@ -101,10 +101,11 @@ namespace lets {
 
         ImGuiIO &io = ImGui::GetIO();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        ImFont *karlaFont = io.Fonts->AddFontFromFileTTF("../vendor/imgui/misc/fonts/DroidSans.ttf", 16.0f);
 
         SetupImGuiGruvboxHardStyle();
 
-        ImGui_ImplGlfw_InitForVulkan(window->get_window(), true);
+        ImGui_ImplGlfw_InitForVulkan(window->handle(), true);
 
         const auto instance = ctx->get_instance();
         const auto physical_device = ctx->get_physical_device();
