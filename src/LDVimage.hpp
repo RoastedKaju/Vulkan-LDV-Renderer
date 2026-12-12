@@ -61,6 +61,16 @@ namespace lets {
 
     class Image {
     public:
+        Image() = default;
+
+        Image(const Image &) = delete;
+
+        Image &operator=(const Image &) = delete;
+
+        Image(Image &&other) noexcept;
+
+        Image &operator=(Image &&other) noexcept;
+
         void create(Context *ctx, const ImageDesc &desc);
 
         void destroy();

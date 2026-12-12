@@ -47,6 +47,7 @@ namespace lets {
         [[nodiscard]] vk::SwapchainKHR get_swapchain() const { return swapchain_; }
         [[nodiscard]] vk::Format get_swapchain_format() const { return swapchain_format_; }
         [[nodiscard]] vk::Extent2D get_extent() const { return swapchain_extent_; }
+        [[nodiscard]] std::uint32_t get_swapchain_image_count() const { return static_cast<std::uint32_t>(swapchain_images_.size()); }
 
     private:
         void create_window(int width, int height, const std::string &title);

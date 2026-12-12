@@ -15,6 +15,9 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <imgui.h>
+#include <backends/imgui_impl_vulkan.h>
+#include <backends/imgui_impl_glfw.h>
 
 #include <print>
 #include <chrono>
@@ -29,9 +32,11 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 #include "LDVdescriptor.hpp"
 #include "LDVgltf.hpp"
 #include "LDVmesh.hpp"
+#include "LDVimgui.hpp"
 
-// TODO: update descriptor manager to add pool for imgui
 // TODO: move the transition and image barrier function to config and rename that file to LDV common
+// TODO: use descriptor to use UBO and SSBO directly instead of sending address via push constant
+// TODO: in dynamic rendering attachment for MSAA use .storeOp = vk::AttachmentStoreOp::eDontCare as we already marked it transient in render target
 
 namespace {
     struct FrameData {
@@ -70,6 +75,10 @@ int main() {
     lets::Renderer renderer{};
     renderer.create(&ctx);
 
+    // imgui
+    lets::ImGuiRenderer imgui{};
+    imgui.create(&ctx, &window);
+
     lets::Shader mesh_shader{};
     mesh_shader.create(&ctx, "shaders/mesh.spv");
     lets::Shader tonemap_shader{};
@@ -85,9 +94,10 @@ int main() {
     const std::uint32_t clamp_sampler_index = ctx.get_descriptor_manager().add_sampler(linear_clamp.handle());
 
     // model
-    auto scene = lets::load_gltf_scene("../models/damaged_helmet.glb");
+    auto scene = lets::load_gltf_scene("../models/helmet.glb");
     lets::Mesh mesh{};
     mesh.create(&ctx, scene, scene.meshes.at(0));
+    std::println("Total mesh count: {}", scene.meshes.size());
 
     // frame data buffer
     lets::Buffer frame_buffer{};
@@ -201,6 +211,22 @@ int main() {
                     .sampler = sampler_index,
                 };
 
+                // IMGUI
+                ImGui_ImplVulkan_NewFrame();
+                ImGui_ImplGlfw_NewFrame();
+                ImGui::NewFrame();
+
+                ImGui::Begin("LDV Renderer");
+                ImGui::Text("Hello from LDV!");
+                ImGui::Separator();
+                ImGui::Text("FPS: %.1f", fps);
+                ImGui::Separator();
+                ImGui::Button("Click Me!");
+                ImGui::End();
+
+                ImGui::Render();
+                // ~ IMGUI
+
                 renderer.begin_pass(scene_target);
                 {
                     mesh_pipeline.bind(renderer.cmd());
@@ -221,6 +247,8 @@ int main() {
                     };
                     tonemap_pipeline.push(renderer.cmd(), tone_push);
                     renderer.cmd().draw(3, 1, 0, 0);
+
+                    ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), renderer.cmd());
                 }
                 renderer.end_pass();
             }
@@ -237,6 +265,9 @@ int main() {
     back_buffer.destroy();
     tonemap_pipeline.destroy();
     mesh_pipeline.destroy();
+    linear_clamp.destroy();
+    linear_repeat.destroy();
+    imgui.destroy();
     renderer.destroy();
     window.destroy();
     ctx.shutdown();

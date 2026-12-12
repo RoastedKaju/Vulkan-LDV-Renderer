@@ -137,7 +137,7 @@ namespace lets {
             }
         }
 
-        std::uint32_t image_count = caps.minImageCount + 1;
+        std::uint32_t image_count = std::max(caps.minImageCount + 1, 2u);
         if (caps.maxImageCount > 0) {
             image_count = std::min(image_count, caps.maxImageCount);
         }

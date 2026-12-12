@@ -4,6 +4,7 @@
 
 #include <cassert>
 #include <stdexcept>
+#include <utility>
 
 #include "LDVbuffer.hpp"
 #include "LDVcontext.hpp"
@@ -70,6 +71,32 @@ namespace lets {
         }
     }
 
+    Image::Image(Image &&other) noexcept {
+        *this = std::move(other);
+    }
+
+    Image &Image::operator=(Image &&other) noexcept {
+        if (this == &other) {
+            return *this;
+        }
+
+        destroy();
+
+        context_ = std::exchange(other.context_, nullptr);
+        image_ = std::exchange(other.image_, nullptr);
+        allocation_ = std::exchange(other.allocation_, nullptr);
+        view_ = std::exchange(other.view_, nullptr);
+
+        extent_ = std::exchange(other.extent_, {});
+        format_ = std::exchange(other.format_, vk::Format::eUndefined);
+        layout_ = std::exchange(other.layout_, vk::ImageLayout::eUndefined);
+        mip_levels_ = std::exchange(other.mip_levels_, 1);
+        aspect_ = std::exchange(other.aspect_, vk::ImageAspectFlagBits::eColor);
+        samples_ = std::exchange(other.samples_, vk::SampleCountFlagBits::e1);
+
+        return *this;
+    }
+
     void Image::create(Context *ctx, const ImageDesc &desc) {
         assert(desc.extent.width > 0 && desc.extent.height > 0);
         assert(desc.mip_levels >= 1);
@@ -87,11 +114,8 @@ namespace lets {
         const auto allocator = context_->get_allocator();
 
         vk::ImageUsageFlags usage = desc.usage;
-        if (samples_ == vk::SampleCountFlagBits::e1) {
-            usage |= vk::ImageUsageFlagBits::eTransferDst; // only images you upload into need this
-        }
         if (mip_levels_ > 1) {
-            usage |= vk::ImageUsageFlagBits::eTransferSrc;
+            usage |= vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst;
         }
 
         const vk::ImageCreateInfo image_info{
@@ -140,7 +164,13 @@ namespace lets {
             allocation_ = nullptr;
         }
 
+        context_ = nullptr;
+        extent_ = {};
+        format_ = vk::Format::eUndefined;
         layout_ = vk::ImageLayout::eUndefined;
+        mip_levels_ = 1;
+        aspect_ = vk::ImageAspectFlagBits::eColor;
+        samples_ = vk::SampleCountFlagBits::e1;
     }
 
     void Image::set_data(const void *data, const vk::DeviceSize size) {
@@ -244,7 +274,7 @@ namespace lets {
         assert(desc.color_formats.size() <= max_colors);
         context_ = ctx;
         desc_ = desc;
-        extent_ = desc.extent;
+        extent_ = {};
 
         // reserve one bindless slot per owned color image, they stay empty until the images exist
         auto &table = context_->get_descriptor_manager();
@@ -301,7 +331,7 @@ namespace lets {
             };
             color.create(context_, color_desc);
             table.update_texture(color_indices_[i], color.view());
-            colors_.push_back(color);
+            colors_.push_back(std::move(color));
 
             // multisampled rendering attachment
             if (is_multisampled) {
@@ -310,12 +340,11 @@ namespace lets {
                 ImageDesc msaa_desc{
                     .extent = extent,
                     .format = format,
-                    .usage =
-                    vk::ImageUsageFlagBits::eColorAttachment,
+                    .usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransientAttachment,
                     .samples = desc_.samples,
                 };
                 msaa_color.create(context_, msaa_desc);
-                msaa_colors_.push_back(msaa_color);
+                msaa_colors_.push_back(std::move(msaa_color));
             }
         }
 

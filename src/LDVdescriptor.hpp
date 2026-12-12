@@ -36,13 +36,13 @@ namespace lets {
 
         void bind(vk::CommandBuffer cmd, vk::PipelineLayout layout, vk::PipelineBindPoint bind_point = vk::PipelineBindPoint::eGraphics) const;
 
-        [[nodiscard]] vk::DescriptorSetLayout layout() const { return set_layout_; }
+        [[nodiscard]] vk::DescriptorSetLayout layout() const { return bindless_layout_; }
 
     private:
         Context *context_{nullptr};
-        vk::DescriptorPool pool_{nullptr};
-        vk::DescriptorSetLayout set_layout_{nullptr};
-        vk::DescriptorSet set_{nullptr};
+        vk::DescriptorPool bindless_pool_{nullptr};
+        vk::DescriptorSetLayout bindless_layout_{nullptr};
+        vk::DescriptorSet bindless_set_{nullptr};
 
         std::vector<std::uint32_t> free_textures_;
         std::uint32_t next_texture_{0};

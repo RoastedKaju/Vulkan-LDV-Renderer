@@ -68,6 +68,9 @@ add_subdirectory("vendor/stb")
 # cglTF
 add_subdirectory("vendor/cgltf" SYSTEM)
 
+# imgui
+add_subdirectory("vendor/imgui")
+
 add_executable(${PROJECT_NAME})
 
 target_sources(${PROJECT_NAME} PRIVATE
@@ -92,6 +95,8 @@ target_sources(${PROJECT_NAME} PRIVATE
         "src/LDVgltf.hpp"
         "src/LDVmesh.cpp"
         "src/LDVmesh.hpp"
+        "src/LDVimgui.cpp"
+        "src/LDVimgui.hpp"
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE "src")
@@ -104,6 +109,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         glm::glm
         stb
         cgltf
+        imgui
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE

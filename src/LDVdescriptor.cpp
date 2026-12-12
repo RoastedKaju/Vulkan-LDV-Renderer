@@ -34,7 +34,7 @@ namespace lets {
             .poolSizeCount = static_cast<std::uint32_t>(pool_sizes.size()),
             .pPoolSizes = pool_sizes.data(),
         };
-        pool_ = device.createDescriptorPool(pool_info);
+        bindless_pool_ = device.createDescriptorPool(pool_info);
 
         // layout
         constexpr std::array bindings{
@@ -68,27 +68,27 @@ namespace lets {
             .bindingCount = static_cast<std::uint32_t>(bindings.size()),
             .pBindings = bindings.data(),
         };
-        set_layout_ = device.createDescriptorSetLayout(layout_info);
+        bindless_layout_ = device.createDescriptorSetLayout(layout_info);
 
         // global set
         const vk::DescriptorSetAllocateInfo alloc_info{
-            .descriptorPool = pool_,
+            .descriptorPool = bindless_pool_,
             .descriptorSetCount = 1,
-            .pSetLayouts = &set_layout_,
+            .pSetLayouts = &bindless_layout_,
         };
-        set_ = device.allocateDescriptorSets(alloc_info).front();
+        bindless_set_ = device.allocateDescriptorSets(alloc_info).front();
     }
 
     void Descriptor::destroy() {
         const auto device = context_->get_device();
-        if (pool_) {
-            device.destroyDescriptorPool(pool_); // also frees the set
-            pool_ = nullptr;
-            set_ = nullptr;
+        if (bindless_pool_) {
+            device.destroyDescriptorPool(bindless_pool_); // also frees the set
+            bindless_pool_ = nullptr;
+            bindless_set_ = nullptr;
         }
-        if (set_layout_) {
-            device.destroyDescriptorSetLayout(set_layout_);
-            set_layout_ = nullptr;
+        if (bindless_layout_) {
+            device.destroyDescriptorSetLayout(bindless_layout_);
+            bindless_layout_ = nullptr;
         }
         free_textures_.clear();
         free_samplers_.clear();
@@ -113,7 +113,7 @@ namespace lets {
             .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
         };
         const vk::WriteDescriptorSet write{
-            .dstSet = set_,
+            .dstSet = bindless_set_,
             .dstBinding = 0,
             .dstArrayElement = index,
             .descriptorCount = 1,
@@ -133,7 +133,7 @@ namespace lets {
 
         const vk::DescriptorImageInfo info{.sampler = sampler};
         const vk::WriteDescriptorSet write{
-            .dstSet = set_,
+            .dstSet = bindless_set_,
             .dstBinding = 1,
             .dstArrayElement = index,
             .descriptorCount = 1,
@@ -150,6 +150,6 @@ namespace lets {
     }
 
     void Descriptor::bind(const vk::CommandBuffer cmd, const vk::PipelineLayout layout, const vk::PipelineBindPoint bind_point) const {
-        cmd.bindDescriptorSets(bind_point, layout, 0, set_, {});
+        cmd.bindDescriptorSets(bind_point, layout, 0, bindless_set_, {});
     }
 }

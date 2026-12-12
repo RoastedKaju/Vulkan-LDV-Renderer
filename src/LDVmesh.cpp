@@ -36,7 +36,7 @@ namespace lets {
         const ImageDesc base_color_desc{
             .extent = {.width = base_color_data.width, .height = base_color_data.height},
             .format = vk::Format::eR8G8B8A8Srgb,
-            .usage = vk::ImageUsageFlagBits::eSampled,
+            .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
             .mip_levels = mip_levels(base_color_data.width, base_color_data.height),
         };
         base_color_.create(context_, base_color_desc);
