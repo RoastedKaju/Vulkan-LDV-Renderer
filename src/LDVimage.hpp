@@ -6,35 +6,6 @@
 namespace lets {
     class Context;
 
-    struct RenderTargetDesc {
-        bool swapchain{false}; // color 0 is the acquired swapchain image
-        std::vector<vk::Format> color_formats; // owned color images (offscreen)
-        vk::Format depth_format{vk::Format::eUndefined}; // eUndefined = no depth
-        vk::Extent2D extent{}; // {0, 0} = follow the swapchain size
-    };
-
-    /**
-     * Raw image data, not Vulkan related
-     * For now always RGBA, 4 bytes
-     */
-    struct ImageData {
-        std::vector<std::uint8_t> pixels;
-        std::uint32_t width{0};
-        std::uint32_t height{0};
-    };
-
-    /**
-     * eTransferDst and eTransferSrc when mipped are added automatically
-     * Use eR8G8B8A8Srgb for albedo and emissive textures, use eR8G8B8A8Unorm for raw values like normals, roughness and metallic
-     */
-    struct ImageDesc {
-        vk::Extent2D extent{};
-        vk::Format format{vk::Format::eUndefined};
-        vk::ImageUsageFlags usage{};
-        std::uint32_t mip_levels{1};
-        vk::ImageAspectFlags aspect{vk::ImageAspectFlagBits::eColor};
-    };
-
     struct SamplerDesc {
         vk::Filter min_filter{vk::Filter::eLinear};
         vk::Filter mag_filter{vk::Filter::eLinear};
@@ -65,6 +36,29 @@ namespace lets {
         vk::Sampler sampler_{nullptr};
     };
 
+    /**
+     * Raw image data, not Vulkan related
+     * For now always RGBA, 4 bytes
+     */
+    struct ImageData {
+        std::vector<std::uint8_t> pixels;
+        std::uint32_t width{0};
+        std::uint32_t height{0};
+    };
+
+    /**
+     * eTransferDst and eTransferSrc when mipped are added automatically
+     * Use eR8G8B8A8Srgb for albedo and emissive textures, use eR8G8B8A8Unorm for raw values like normals, roughness and metallic
+     */
+    struct ImageDesc {
+        vk::Extent2D extent{};
+        vk::Format format{vk::Format::eUndefined};
+        vk::ImageUsageFlags usage{};
+        std::uint32_t mip_levels{1};
+        vk::ImageAspectFlags aspect{vk::ImageAspectFlagBits::eColor};
+        vk::SampleCountFlagBits samples{vk::SampleCountFlagBits::e1};
+    };
+
     class Image {
     public:
         void create(Context *ctx, const ImageDesc &desc);
@@ -93,6 +87,15 @@ namespace lets {
         vk::Format format_{vk::Format::eUndefined};
         std::uint32_t mip_levels_{1};
         vk::ImageAspectFlags aspect_{vk::ImageAspectFlagBits::eColor};
+        vk::SampleCountFlagBits samples_{vk::SampleCountFlagBits::e1};
+    };
+
+    struct RenderTargetDesc {
+        bool swapchain{false}; // color 0 is the acquired swapchain image
+        std::vector<vk::Format> color_formats; // owned color images (offscreen)
+        vk::Format depth_format{vk::Format::eUndefined}; // eUndefined = no depth
+        vk::Extent2D extent{}; // {0, 0} = follow the swapchain size
+        vk::SampleCountFlagBits samples{vk::SampleCountFlagBits::e1};
     };
 
     class RenderTarget {
@@ -112,8 +115,10 @@ namespace lets {
         [[nodiscard]] vk::Format depth_format() const { return desc_.depth_format; }
         [[nodiscard]] vk::Extent2D extent() const { return extent_; }
         [[nodiscard]] std::span<Image> colors() { return colors_; }
+        [[nodiscard]] std::span<Image> get_msaa_colors() { return msaa_colors_; }
         [[nodiscard]] std::uint32_t color_index(const std::size_t index) const { return color_indices_[index]; }
         [[nodiscard]] Image &depth() { return depth_; }
+        [[nodiscard]] vk::SampleCountFlagBits samples() const { return desc_.samples; }
 
     private:
         void create_images(vk::Extent2D extent);
@@ -123,7 +128,8 @@ namespace lets {
         Context *context_{nullptr};
         RenderTargetDesc desc_{};
         vk::Extent2D extent_{};
-        std::vector<Image> colors_;
+        std::vector<Image> colors_; // single-sample color images / resolve destinations
+        std::vector<Image> msaa_colors_; // multisampled rendering attachments
         std::vector<std::uint32_t> color_indices_;
         Image depth_{};
     };

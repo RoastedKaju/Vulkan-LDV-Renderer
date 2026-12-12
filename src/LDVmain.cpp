@@ -18,7 +18,6 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 
 #include <print>
 #include <chrono>
-#include <cstdint>
 
 #include "LDVconfig.hpp"
 #include "LDVcontext.hpp"
@@ -31,8 +30,8 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 #include "LDVgltf.hpp"
 #include "LDVmesh.hpp"
 
-// TODO: add multi-sampling
 // TODO: update descriptor manager to add pool for imgui
+// TODO: move the transition and image barrier function to config and rename that file to LDV common
 
 namespace {
     struct FrameData {
@@ -58,6 +57,8 @@ namespace {
         float exposure;
     };
 }
+
+constexpr auto msaa_sample_count{vk::SampleCountFlagBits::e4};
 
 int main() {
     lets::Context ctx{};
@@ -113,6 +114,7 @@ int main() {
     lets::RenderTargetDesc scene_target_desc{
         .color_formats = {vk::Format::eR16G16B16A16Sfloat}, // HDR format
         .depth_format = vk::Format::eD32Sfloat,
+        .samples = msaa_sample_count,
     };
     scene_target.create(&ctx, scene_target_desc);
 
@@ -129,6 +131,7 @@ int main() {
         .color_formats = {vk::Format::eR16G16B16A16Sfloat}, // HDR format
         .depth_format = scene_target.depth_format(),
         .cull_mode = vk::CullModeFlagBits::eBack,
+        .samples = msaa_sample_count,
         .depth_test = true,
         .depth_write = true,
         .set_layouts = {ctx.get_descriptor_manager().layout()},

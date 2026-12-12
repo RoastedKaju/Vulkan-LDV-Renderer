@@ -80,13 +80,18 @@ namespace lets {
         mip_levels_ = desc.mip_levels;
         aspect_ = desc.aspect;
         layout_ = vk::ImageLayout::eUndefined;
+        samples_ = desc.samples;
+        assert(samples_ == vk::SampleCountFlagBits::e1 || desc.mip_levels == 1);
 
         const auto device = context_->get_device();
         const auto allocator = context_->get_allocator();
 
-        vk::ImageUsageFlags usage = desc.usage | vk::ImageUsageFlagBits::eTransferDst;
+        vk::ImageUsageFlags usage = desc.usage;
+        if (samples_ == vk::SampleCountFlagBits::e1) {
+            usage |= vk::ImageUsageFlagBits::eTransferDst; // only images you upload into need this
+        }
         if (mip_levels_ > 1) {
-            usage |= vk::ImageUsageFlagBits::eTransferSrc; // mip generation blits from the previous mip
+            usage |= vk::ImageUsageFlagBits::eTransferSrc;
         }
 
         const vk::ImageCreateInfo image_info{
@@ -95,7 +100,7 @@ namespace lets {
             .extent = {.width = extent_.width, .height = extent_.height, .depth = 1},
             .mipLevels = mip_levels_,
             .arrayLayers = 1,
-            .samples = vk::SampleCountFlagBits::e1,
+            .samples = samples_,
             .tiling = vk::ImageTiling::eOptimal,
             .usage = usage,
             .sharingMode = vk::SharingMode::eExclusive,
@@ -140,6 +145,7 @@ namespace lets {
 
     void Image::set_data(const void *data, const vk::DeviceSize size) {
         assert(size == static_cast<vk::DeviceSize>(extent_.width) * extent_.height * 4 && "expects tightly packed RGBA8");
+        assert(samples_ == vk::SampleCountFlagBits::e1);
 
         if (mip_levels_ > 1) {
             constexpr auto required = vk::FormatFeatureFlagBits::eBlitSrc |
@@ -266,7 +272,7 @@ namespace lets {
         if (extent == extent_) {
             return;
         }
-        if (!colors_.empty() || depth_.handle()) {
+        if (!colors_.empty() || !msaa_colors_.empty() || depth_.handle()) {
             context_->get_device().waitIdle();
             destroy_images();
         }
@@ -274,33 +280,63 @@ namespace lets {
         extent_ = extent;
     }
 
+    /**
+     * Since swapchain has empty color formats list, MSAA won't really make sense for rendering directly into swapchain
+     */
     void RenderTarget::create_images(const vk::Extent2D extent) {
         const auto &table = context_->get_descriptor_manager();
 
+        const bool is_multisampled = desc_.samples != vk::SampleCountFlagBits::e1;
+
         for (std::size_t i = 0; i < desc_.color_formats.size(); ++i) {
-            Image image{};
-            ImageDesc image_desc{
+            const auto format = desc_.color_formats[i];
+
+            // single-sample image.
+            Image color{};
+            ImageDesc color_desc{
                 .extent = extent,
-                .format = desc_.color_formats[i],
+                .format = format,
                 .usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,
+                .samples = vk::SampleCountFlagBits::e1,
             };
-            image.create(context_, image_desc);
-            table.update_texture(color_indices_[i], image.view());
-            colors_.push_back(image);
+            color.create(context_, color_desc);
+            table.update_texture(color_indices_[i], color.view());
+            colors_.push_back(color);
+
+            // multisampled rendering attachment
+            if (is_multisampled) {
+                Image msaa_color{};
+
+                ImageDesc msaa_desc{
+                    .extent = extent,
+                    .format = format,
+                    .usage =
+                    vk::ImageUsageFlagBits::eColorAttachment,
+                    .samples = desc_.samples,
+                };
+                msaa_color.create(context_, msaa_desc);
+                msaa_colors_.push_back(msaa_color);
+            }
         }
 
         if (has_depth()) {
-            const ImageDesc desc{
+            const ImageDesc depth_desc{
                 .extent = extent,
                 .format = desc_.depth_format,
                 .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
                 .aspect = vk::ImageAspectFlagBits::eDepth,
+                .samples = desc_.samples,
             };
-            depth_.create(context_, desc);
+            depth_.create(context_, depth_desc);
         }
     }
 
     void RenderTarget::destroy_images() {
+        for (Image &image: msaa_colors_) {
+            image.destroy();
+        }
+        msaa_colors_.clear();
+
         for (Image &image: colors_) {
             image.destroy();
         }

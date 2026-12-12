@@ -24,6 +24,8 @@ namespace lets {
         // Records commands into a throwaway command buffer, submits, and blocks until the GPU is done.
         void submit_immediate_cmd(const std::function<void(vk::CommandBuffer)> &record) const;
 
+        [[nodiscard]] vk::SampleCountFlagBits clamp_samples(vk::SampleCountFlagBits requested) const;
+
         [[nodiscard]] vk::Instance get_instance() const { return instance_; }
         [[nodiscard]] vk::DebugUtilsMessengerEXT get_debug_messenger() const { return debug_messenger_; }
         [[nodiscard]] vk::PhysicalDevice get_physical_device() const { return physical_device_; }

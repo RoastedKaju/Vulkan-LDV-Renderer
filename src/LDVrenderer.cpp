@@ -170,22 +170,49 @@ namespace lets {
         std::array<vk::RenderingAttachmentInfo, RenderTarget::max_colors> colors{};
         std::uint32_t color_count = 0;
 
-        const auto add_color = [&](const vk::ImageView view) {
-            colors[color_count++] = vk::RenderingAttachmentInfo{
-                .imageView = view,
+        const bool msaa = target.samples() != vk::SampleCountFlagBits::e1;
+
+        const auto add_color = [&](Image &image, Image *resolve) {
+            transition(image, vk::ImageLayout::eColorAttachmentOptimal);
+
+            vk::RenderingAttachmentInfo attachment{
+                .imageView = image.view(),
                 .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
                 .loadOp = load,
                 .storeOp = vk::AttachmentStoreOp::eStore,
                 .clearValue = vk::ClearValue{options.clear_color},
             };
+
+            if (resolve) {
+                attachment.resolveMode = vk::ResolveModeFlagBits::eAverage;
+                attachment.resolveImageView = resolve->view();
+                attachment.resolveImageLayout = vk::ImageLayout::eColorAttachmentOptimal;
+
+                transition(*resolve, vk::ImageLayout::eColorAttachmentOptimal);
+            }
+
+            colors[color_count++] = attachment;
         };
 
+        // swapchain color
         if (target.uses_swapchain()) {
-            add_color(acquired_image_.view); // already in the attachment layout, begin_frame did that
+            assert(!msaa && "Cannot use MSAA with swapchain, as its color and MSAA formats are empty");
+            colors[color_count++] = vk::RenderingAttachmentInfo{
+                .imageView = acquired_image_.view,
+                .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+                .loadOp = load,
+                .storeOp = vk::AttachmentStoreOp::eStore,
+                .clearValue = vk::ClearValue{options.clear_color},
+            };
         }
-        for (Image &image: target.colors()) {
-            transition(image, vk::ImageLayout::eColorAttachmentOptimal);
-            add_color(image.view());
+
+        // owned color attachments
+        for (std::size_t i = 0; i < target.colors().size(); ++i) {
+            if (msaa) {
+                add_color(target.get_msaa_colors()[i], &target.colors()[i]);
+            } else {
+                add_color(target.colors()[i], nullptr);
+            }
         }
 
         // depth
@@ -230,6 +257,7 @@ namespace lets {
 
     void Renderer::end_pass() {
         assert(active_target_ && "begin_pass() missing before this end_pass()");
+
         cmd().endRendering();
 
         // owned color images are ready to be sampled by the next pass

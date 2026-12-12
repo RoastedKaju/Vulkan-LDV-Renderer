@@ -131,8 +131,8 @@ namespace lets {
             .lineWidth = desc.line_width,
         };
 
-        constexpr vk::PipelineMultisampleStateCreateInfo multisample{
-            .rasterizationSamples = vk::SampleCountFlagBits::e1,
+        vk::PipelineMultisampleStateCreateInfo multisample{
+            .rasterizationSamples = desc.samples,
         };
 
         const vk::PipelineDepthStencilStateCreateInfo depth{

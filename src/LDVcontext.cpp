@@ -69,6 +69,23 @@ namespace lets {
         device_.resetFences(immediate_fence_);
     }
 
+    vk::SampleCountFlagBits Context::clamp_samples(vk::SampleCountFlagBits requested) const {
+        const auto limits = physical_device_.getProperties().limits;
+        const auto supported = limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts;
+
+        constexpr std::array candidates{
+            vk::SampleCountFlagBits::e64, vk::SampleCountFlagBits::e32, vk::SampleCountFlagBits::e16,
+            vk::SampleCountFlagBits::e8, vk::SampleCountFlagBits::e4, vk::SampleCountFlagBits::e2,
+            vk::SampleCountFlagBits::e1,
+        };
+        for (const auto count: candidates) {
+            if (static_cast<VkFlags>(count) <= static_cast<VkFlags>(requested) && (supported & count)) {
+                return count;
+            }
+        }
+        return vk::SampleCountFlagBits::e1;
+    }
+
     void Context::load_vulkan() const {
         if (!loader_.success()) {
             throw std::runtime_error("Could not load the Vulkan loader. Is a Vulkan driver installed?");
