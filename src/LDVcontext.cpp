@@ -34,9 +34,11 @@ namespace lets {
         create_timeline_semaphore();
         create_allocator();
         create_immediate_cmd();
+        create_descriptor_manager();
     }
 
     void Context::shutdown() {
+        destroy_descriptor_manager();
         destroy_immediate_cmd();
         destroy_allocator();
         destroy_timeline_semaphore();
@@ -265,6 +267,14 @@ namespace lets {
         immediate_cmd_ = device_.allocateCommandBuffers(alloc_info).front();
 
         immediate_fence_ = device_.createFence(vk::FenceCreateInfo{});
+    }
+
+    void Context::create_descriptor_manager() {
+        descriptor_.create(this);
+    }
+
+    void Context::destroy_descriptor_manager() {
+        descriptor_.destroy();
     }
 
     void Context::destroy_immediate_cmd() {

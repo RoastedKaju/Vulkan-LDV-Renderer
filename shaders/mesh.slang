@@ -18,11 +18,15 @@ struct FrameData {
     float4x4 viewProj;
 };
 
+struct ObjectData {
+    float4x4 model;
+};
+
 struct PushConstants {
-    FrameData *frame;   // offset 0
-    uint texture;       // offset 8
-    uint sampler;       // offset 12
-    float4x4 model;     // offset 16
+    FrameData *frame;
+    ObjectData *object;
+    uint texture;
+    uint sampler;
 };
 [[vk::push_constant]] ConstantBuffer<PushConstants> pc;
 
@@ -32,10 +36,10 @@ struct PushConstants {
 [shader("vertex")]
 VSOut vsMain(VSIn input) {
     VSOut output;
-    float4 world_pos = mul(pc.model, float4(input.position, 1.0));
+    float4 world_pos = mul(pc.object->model, float4(input.position, 1.0));
     output.position = mul(pc.frame->viewProj, world_pos);
 
-    output.normal = mul((float3x3)pc.model, input.normal);
+    output.normal = mul((float3x3)pc.object->model, input.normal);
 
     output.color = input.color;
     output.uv = input.uv;

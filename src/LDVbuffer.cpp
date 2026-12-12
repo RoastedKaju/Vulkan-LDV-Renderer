@@ -114,12 +114,12 @@ namespace lets {
         allocator.destroyBuffer(staging, staging_allocation);
     }
 
-    void FrameBuffer::create(Context *ctx, vk::DeviceSize size) {
+    void FrameBuffer::create(Context *ctx, const vk::DeviceSize size) {
         constexpr vk::DeviceSize alignment = 256;
         size_ = size;
         stride_ = (size + alignment - 1) / alignment * alignment;
 
-        BufferDesc desc{
+        const BufferDesc desc{
             .size = stride_ * frames_in_flight,
             .usage = vk::BufferUsageFlagBits::eStorageBuffer,
             .memory = MemoryType::Upload,

@@ -8,11 +8,10 @@
 
 namespace lets {
     class Context;
-    class Descriptor;
 
     class Mesh {
     public:
-        void create(Context *ctx, Descriptor *descriptor, const Scene &scene, const MeshData &mesh);
+        void create(Context *ctx, const Scene &scene, const MeshData &mesh);
 
         void destroy();
 
@@ -24,7 +23,6 @@ namespace lets {
 
     private:
         Context *context_{nullptr};
-        Descriptor *descriptor_{nullptr};
 
         std::uint32_t vertex_count_{0};
         std::size_t vertex_bytes_{0};

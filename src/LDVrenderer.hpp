@@ -3,7 +3,6 @@
 #include <vulkan/vulkan.hpp>
 
 #include <array>
-#include <initializer_list>
 
 #include "LDVconfig.hpp"
 #include "LDVwindow.hpp"

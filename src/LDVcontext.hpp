@@ -1,5 +1,7 @@
 #pragma once
 
+#include "LDVdescriptor.hpp"
+
 #include <vulkan/vulkan.hpp>
 #include <profiles/vulkan_profiles.hpp>
 #include <vk_mem_alloc.hpp>
@@ -31,6 +33,7 @@ namespace lets {
         [[nodiscard]] vk::Semaphore get_timeline_semaphore() const { return timeline_; }
         [[nodiscard]] std::uint64_t get_timeline_value() const { return timeline_value_; }
         [[nodiscard]] vma::Allocator get_allocator() const { return allocator_; }
+        [[nodiscard]] Descriptor &get_descriptor_manager() { return descriptor_; }
 
     private:
         void load_vulkan() const;
@@ -50,6 +53,10 @@ namespace lets {
         void create_allocator();
 
         void create_immediate_cmd();
+
+        void create_descriptor_manager();
+
+        void destroy_descriptor_manager();
 
         void destroy_immediate_cmd();
 
@@ -85,5 +92,6 @@ namespace lets {
         vk::CommandPool immediate_pool_{nullptr};
         vk::CommandBuffer immediate_cmd_{nullptr};
         vk::Fence immediate_fence_{nullptr};
+        Descriptor descriptor_{};
     };
 }

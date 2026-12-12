@@ -97,8 +97,17 @@ namespace lets {
     }
 
     std::uint32_t Descriptor::add_texture(const vk::ImageView view) {
-        const std::uint32_t index = allocate_index(free_textures_, next_texture_, max_textures);
+        const std::uint32_t index = reserve_texture();
+        update_texture(index, view);
+        return index;
+    }
 
+    std::uint32_t Descriptor::reserve_texture() {
+        return allocate_index(free_textures_, next_texture_, max_textures);
+    }
+
+    void Descriptor::update_texture(const std::uint32_t index, const vk::ImageView view) const {
+        assert(index < next_texture_);
         const vk::DescriptorImageInfo info{
             .imageView = view,
             .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
@@ -112,7 +121,6 @@ namespace lets {
             .pImageInfo = &info,
         };
         context_->get_device().updateDescriptorSets(write, {});
-        return index;
     }
 
     void Descriptor::remove_texture(const std::uint32_t index) {

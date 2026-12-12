@@ -1,11 +1,11 @@
 #include "LDVmesh.hpp"
 
+#include "LDVcontext.hpp"
 #include "LDVdescriptor.hpp"
 
 namespace lets {
-    void Mesh::create(Context *ctx, Descriptor *descriptor, const Scene &scene, const MeshData &mesh) {
+    void Mesh::create(Context *ctx, const Scene &scene, const MeshData &mesh) {
         context_ = ctx;
-        descriptor_ = descriptor;
 
         vertex_count_ = static_cast<std::uint32_t>(mesh.vertices.size());
         vertex_bytes_ = mesh.vertices.size() * sizeof(Vertex);
@@ -41,12 +41,12 @@ namespace lets {
         };
         base_color_.create(context_, base_color_desc);
         base_color_.set_data(base_color_data.pixels.data(), base_color_data.pixels.size());
-        base_color_index_ = descriptor->add_texture(base_color_.view());
+        base_color_index_ = context_->get_descriptor_manager().add_texture(base_color_.view());
     }
 
     void Mesh::destroy() {
         base_color_.destroy();
-        descriptor_->remove_texture(base_color_index_);
+        context_->get_descriptor_manager().remove_texture(base_color_index_);
 
         index_buffer_.destroy();
         vertex_buffer_.destroy();

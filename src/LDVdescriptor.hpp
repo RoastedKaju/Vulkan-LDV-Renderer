@@ -2,7 +2,6 @@
 
 #include <vulkan/vulkan.hpp>
 
-#include <cstdint>
 #include <vector>
 
 namespace lets {
@@ -24,6 +23,10 @@ namespace lets {
 
         [[nodiscard]] std::uint32_t add_texture(vk::ImageView view);
 
+        [[nodiscard]] std::uint32_t reserve_texture();
+
+        void update_texture(std::uint32_t index, vk::ImageView view) const;
+
         // Frees the slot for reuse. Only call this when the GPU is not using the index.
         void remove_texture(std::uint32_t index);
 
@@ -43,6 +46,7 @@ namespace lets {
 
         std::vector<std::uint32_t> free_textures_;
         std::uint32_t next_texture_{0};
+
         std::vector<std::uint32_t> free_samplers_;
         std::uint32_t next_sampler_{0};
     };

@@ -112,6 +112,7 @@ namespace lets {
         [[nodiscard]] vk::Format depth_format() const { return desc_.depth_format; }
         [[nodiscard]] vk::Extent2D extent() const { return extent_; }
         [[nodiscard]] std::span<Image> colors() { return colors_; }
+        [[nodiscard]] std::uint32_t color_index(const std::size_t index) const { return color_indices_[index]; }
         [[nodiscard]] Image &depth() { return depth_; }
 
     private:
@@ -123,6 +124,7 @@ namespace lets {
         RenderTargetDesc desc_{};
         vk::Extent2D extent_{};
         std::vector<Image> colors_;
+        std::vector<std::uint32_t> color_indices_;
         Image depth_{};
     };
 

@@ -239,6 +239,13 @@ namespace lets {
         context_ = ctx;
         desc_ = desc;
         extent_ = desc.extent;
+
+        // reserve one bindless slot per owned color image, they stay empty until the images exist
+        auto &table = context_->get_descriptor_manager();
+        for (std::size_t i = 0; i < desc.color_formats.size(); ++i) {
+            color_indices_.push_back(table.reserve_texture());
+        }
+
         if (!follows_swapchain()) {
             resize(desc.extent); // fixed size, create right away
         }
@@ -246,6 +253,12 @@ namespace lets {
 
     void RenderTarget::destroy() {
         destroy_images();
+
+        auto &table = context_->get_descriptor_manager();
+        for (const std::uint32_t index: color_indices_) {
+            table.remove_texture(index);
+        }
+        color_indices_.clear();
         extent_ = vk::Extent2D{};
     }
 
@@ -262,16 +275,20 @@ namespace lets {
     }
 
     void RenderTarget::create_images(const vk::Extent2D extent) {
-        for (const vk::Format format: desc_.color_formats) {
+        const auto &table = context_->get_descriptor_manager();
+
+        for (std::size_t i = 0; i < desc_.color_formats.size(); ++i) {
             Image image{};
-            ImageDesc desc{
+            ImageDesc image_desc{
                 .extent = extent,
-                .format = format,
+                .format = desc_.color_formats[i],
                 .usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,
             };
-            image.create(context_, desc);
+            image.create(context_, image_desc);
+            table.update_texture(color_indices_[i], image.view());
             colors_.push_back(image);
         }
+
         if (has_depth()) {
             const ImageDesc desc{
                 .extent = extent,

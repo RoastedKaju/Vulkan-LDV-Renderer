@@ -198,5 +198,6 @@ namespace lets {
 
     void Pipeline::bind(const vk::CommandBuffer cmd) const {
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline_);
+        context_->get_descriptor_manager().bind(cmd, layout_); // bind the table
     }
 }

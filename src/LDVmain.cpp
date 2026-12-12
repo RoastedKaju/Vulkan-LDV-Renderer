@@ -29,9 +29,7 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 #include "LDVgltf.hpp"
 #include "LDVmesh.hpp"
 
-// @TODO: make descriptor a member of context
-// @TODO: add multi-sampling
-// @TODO: use object data struct instead of pushing model matrix directly in PC
+// TODO: add multi-sampling
 
 namespace {
     struct FrameData {
@@ -46,18 +44,21 @@ namespace {
 
     struct PushConstants {
         vk::DeviceAddress frame_data;
+        vk::DeviceAddress object_data;
         std::uint32_t texture;
         std::uint32_t sampler;
-        glm::mat4 model;
+    };
+
+    struct TonemapPush {
+        std::uint32_t texture;
+        std::uint32_t sampler;
+        float exposure;
     };
 }
 
 int main() {
     lets::Context ctx{};
     ctx.initialize();
-
-    lets::Descriptor descriptors{};
-    descriptors.create(&ctx);
 
     lets::Window window{};
     window.create(&ctx, "Renderer", 800, 600);
@@ -67,47 +68,75 @@ int main() {
 
     lets::Shader mesh_shader{};
     mesh_shader.create(&ctx, "shaders/mesh.spv");
-
+    lets::Shader tonemap_shader{};
+    tonemap_shader.create(&ctx, "shaders/tonemap.spv");
 
     // samplers
     lets::Sampler linear_repeat{};
     linear_repeat.create(&ctx, {.max_anisotropy = 16.0f});
-    const std::uint32_t sampler_index = descriptors.add_sampler(linear_repeat.handle());
+    const std::uint32_t sampler_index = ctx.get_descriptor_manager().add_sampler(linear_repeat.handle());
+
+    lets::Sampler linear_clamp{}; // for full screen passes
+    linear_clamp.create(&ctx, {.address_mode = vk::SamplerAddressMode::eClampToEdge});
+    const std::uint32_t clamp_sampler_index = ctx.get_descriptor_manager().add_sampler(linear_clamp.handle());
 
     // model
     auto scene = lets::load_gltf_scene("../models/damaged_helmet.glb");
     lets::Mesh mesh{};
-    mesh.create(&ctx, &descriptors, scene, scene.meshes.at(0));
+    mesh.create(&ctx, scene, scene.meshes.at(0));
 
     // frame data buffer
     lets::FrameBuffer frame_buffer{};
     frame_buffer.create(&ctx, sizeof(FrameData));
 
-    // render target
-    lets::RenderTarget back_buffer{};
-    lets::RenderTargetDesc back_buffer_desc{
-        .swapchain = true,
+    // object data buffer
+    lets::Buffer object_buffer{};
+    lets::BufferDesc object_buffer_desc{
+        .size = sizeof(ObjectData),
+        .memory = lets::MemoryType::Upload,
+    };
+    object_buffer.create(&ctx, object_buffer_desc);
+
+    // render targets
+    lets::RenderTarget scene_target{};
+    lets::RenderTargetDesc scene_target_desc{
+        .color_formats = {vk::Format::eR16G16B16A16Sfloat}, // HDR format
         .depth_format = vk::Format::eD32Sfloat,
     };
+    scene_target.create(&ctx, scene_target_desc);
+
+    lets::RenderTarget back_buffer{};
+    lets::RenderTargetDesc back_buffer_desc{.swapchain = true};
     back_buffer.create(&ctx, back_buffer_desc);
 
-    // graphics pipeline
-    lets::Pipeline pipeline{};
-    lets::PipelineDesc pipeline_desc{
+    // graphics pipelines
+    lets::Pipeline mesh_pipeline{};
+    lets::PipelineDesc mesh_pipeline_desc{
         .shader_module = mesh_shader.get_module(),
         .vertex_bindings = lets::Vertex::bindings(),
         .vertex_attributes = lets::Vertex::attributes(),
-        .color_formats = {window.get_swapchain_format()},
-        .depth_format = back_buffer.depth_format(),
+        .color_formats = {vk::Format::eR16G16B16A16Sfloat}, // HDR format
+        .depth_format = scene_target.depth_format(),
         .cull_mode = vk::CullModeFlagBits::eBack,
         .depth_test = true,
         .depth_write = true,
-        .set_layouts = {descriptors.layout()},
+        .set_layouts = {ctx.get_descriptor_manager().layout()},
         .push_constant_size = sizeof(PushConstants),
     };
-    pipeline.create(&ctx, pipeline_desc);
+    mesh_pipeline.create(&ctx, mesh_pipeline_desc);
+
+    lets::Pipeline tonemap_pipeline{};
+    lets::PipelineDesc tonemap_pipeline_desc{
+        .shader_module = tonemap_shader.get_module(),
+        .color_formats = {window.get_swapchain_format()},
+        .cull_mode = vk::CullModeFlagBits::eBack,
+        .set_layouts = {ctx.get_descriptor_manager().layout()},
+        .push_constant_size = sizeof(TonemapPush),
+    };
+    tonemap_pipeline.create(&ctx, tonemap_pipeline_desc);
 
     mesh_shader.destroy();
+    tonemap_shader.destroy();
 
     while (!glfwWindowShouldClose(window.get_window())) {
         glfwPollEvents();
@@ -124,26 +153,44 @@ int main() {
                 frame.view_proj = frame.proj * frame.view;
                 frame_buffer.write(renderer.get_frame_index(), &frame, sizeof(frame));
 
+                // object data
                 const auto t = static_cast<float>(glfwGetTime());
                 glm::mat4 model = glm::rotate(glm::mat4(1.0f), t * 0.5f, glm::vec3(0.0f, 1.0f, 0.0f));
                 model = glm::rotate(model, glm::radians(90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
 
+                ObjectData object_data{
+                    .model = model,
+                };
+                object_buffer.set_data(&object_data, sizeof(object_data));
+
                 // push constant
                 PushConstants pc{
                     .frame_data = frame_buffer.address(renderer.get_frame_index()),
+                    .object_data = object_buffer.address(),
                     .texture = mesh.get_base_color_index(),
                     .sampler = sampler_index,
-                    .model = model,
                 };
 
-                renderer.begin_pass(back_buffer);
+                renderer.begin_pass(scene_target);
                 {
-                    pipeline.bind(renderer.cmd());
-                    descriptors.bind(renderer.cmd(), pipeline.get_layout());
-                    pipeline.push(renderer.cmd(), pc);
+                    mesh_pipeline.bind(renderer.cmd());
+                    mesh_pipeline.push(renderer.cmd(), pc);
                     renderer.cmd().bindVertexBuffers(0, mesh.get_vertex_buffer().handle(), vk::DeviceSize{0});
                     renderer.cmd().bindIndexBuffer(mesh.get_index_buffer().handle(), 0, vk::IndexType::eUint32);
                     renderer.cmd().drawIndexed(mesh.get_index_count(), 1, 0, 0, 0);
+                }
+                renderer.end_pass();
+
+                renderer.begin_pass(back_buffer);
+                {
+                    tonemap_pipeline.bind(renderer.cmd());
+                    TonemapPush tone_push{
+                        .texture = scene_target.color_index(0),
+                        .sampler = clamp_sampler_index,
+                        .exposure = 1.0f,
+                    };
+                    tonemap_pipeline.push(renderer.cmd(), tone_push);
+                    renderer.cmd().draw(3, 1, 0, 0);
                 }
                 renderer.end_pass();
             }
@@ -154,12 +201,14 @@ int main() {
     renderer.wait_idle();
 
     mesh.destroy();
+    object_buffer.destroy();
     frame_buffer.destroy();
+    scene_target.destroy();
     back_buffer.destroy();
-    pipeline.destroy();
+    tonemap_pipeline.destroy();
+    mesh_pipeline.destroy();
     renderer.destroy();
     window.destroy();
-    descriptors.destroy();
     ctx.shutdown();
 
     glfwTerminate();
