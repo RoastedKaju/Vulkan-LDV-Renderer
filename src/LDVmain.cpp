@@ -17,6 +17,8 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <print>
+#include <chrono>
+#include <cstdint>
 
 #include "LDVconfig.hpp"
 #include "LDVcontext.hpp"
@@ -30,6 +32,7 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 #include "LDVmesh.hpp"
 
 // TODO: add multi-sampling
+// TODO: update descriptor manager to add pool for imgui
 
 namespace {
     struct FrameData {
@@ -86,14 +89,22 @@ int main() {
     mesh.create(&ctx, scene, scene.meshes.at(0));
 
     // frame data buffer
-    lets::FrameBuffer frame_buffer{};
-    frame_buffer.create(&ctx, sizeof(FrameData));
+    lets::Buffer frame_buffer{};
+    lets::BufferDesc frame_buffer_desc{
+        .size = sizeof(FrameData),
+        .usage = vk::BufferUsageFlagBits::eStorageBuffer,
+        .memory = lets::MemoryType::Upload,
+        .dynamic = true,
+    };
+    frame_buffer.create(&ctx, frame_buffer_desc);
 
     // object data buffer
     lets::Buffer object_buffer{};
     lets::BufferDesc object_buffer_desc{
         .size = sizeof(ObjectData),
+        .usage = vk::BufferUsageFlagBits::eStorageBuffer,
         .memory = lets::MemoryType::Upload,
+        .dynamic = true,
     };
     object_buffer.create(&ctx, object_buffer_desc);
 
@@ -138,8 +149,24 @@ int main() {
     mesh_shader.destroy();
     tonemap_shader.destroy();
 
+    using Clock = std::chrono::steady_clock;
+    auto fps_timer = Clock::now();
+    std::uint32_t fps_frames = 0;
+    float fps = 0.0f;
+
     while (!glfwWindowShouldClose(window.get_window())) {
         glfwPollEvents();
+
+        ++fps_frames;
+        const auto now = Clock::now();
+        const float elapsed = std::chrono::duration<float>(now - fps_timer).count();
+
+        if (elapsed >= 1.0f) {
+            fps = static_cast<float>(fps_frames) / elapsed;
+            std::println("FPS: {:.1f}", fps);
+            fps_frames = 0;
+            fps_timer = now;
+        }
 
         if (renderer.begin_frame(window)) {
             {
@@ -151,7 +178,7 @@ int main() {
                 frame.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
                 frame.proj = glm::perspective(glm::radians(60.0f), aspect, 0.1f, 100.0f);
                 frame.view_proj = frame.proj * frame.view;
-                frame_buffer.write(renderer.get_frame_index(), &frame, sizeof(frame));
+                frame_buffer.set_data(&frame, sizeof(frame), 0, renderer.get_frame_index());
 
                 // object data
                 const auto t = static_cast<float>(glfwGetTime());
@@ -161,12 +188,12 @@ int main() {
                 ObjectData object_data{
                     .model = model,
                 };
-                object_buffer.set_data(&object_data, sizeof(object_data));
+                object_buffer.set_data(&object_data, sizeof(object_data), 0, renderer.get_frame_index());
 
                 // push constant
                 PushConstants pc{
                     .frame_data = frame_buffer.address(renderer.get_frame_index()),
-                    .object_data = object_buffer.address(),
+                    .object_data = object_buffer.address(renderer.get_frame_index()),
                     .texture = mesh.get_base_color_index(),
                     .sampler = sampler_index,
                 };

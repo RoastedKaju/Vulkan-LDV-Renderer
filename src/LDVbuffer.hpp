@@ -13,11 +13,14 @@ namespace lets {
 
     /**
      * eTransferDst and eShaderDeviceAddress are always added
+     * Dynamic flag for marking the buffer volatile, useful for per-frame data
      */
     struct BufferDesc {
         vk::DeviceSize size{0};
         vk::BufferUsageFlags usage{};
         MemoryType memory{MemoryType::Device};
+        bool dynamic{false};
+        vk::DeviceSize alignment{256};
     };
 
     class Buffer {
@@ -26,11 +29,17 @@ namespace lets {
 
         void destroy();
 
-        void set_data(const void *data, vk::DeviceSize size, vk::DeviceSize offset = 0) const;
+        // offset is relative to the selected frame's region
+        void set_data(const void *data, vk::DeviceSize size, vk::DeviceSize offset = 0, std::uint32_t frame = 0) const;
+
+        [[nodiscard]] vk::DeviceAddress address(const std::uint32_t frame = 0) const {
+            return address_ + (dynamic_ ? stride_ * frame : 0);
+        }
 
         [[nodiscard]] vk::Buffer handle() const { return buffer_; }
         [[nodiscard]] vk::DeviceSize size() const { return size_; }
-        [[nodiscard]] vk::DeviceAddress address() const { return address_; }
+        [[nodiscard]] vk::DeviceSize stride() const { return stride_; }
+        [[nodiscard]] bool is_per_frame() const { return dynamic_; }
         [[nodiscard]] void *mapped() const { return mapped_; } // null for Device buffers
 
     private:
@@ -38,27 +47,10 @@ namespace lets {
         vk::Buffer buffer_{nullptr};
         vma::Allocation allocation_{nullptr};
         vk::DeviceSize size_{0};
+        vk::DeviceSize stride_{0};
+        bool dynamic_{false};
         vk::DeviceAddress address_{0};
         void *mapped_{nullptr};
         MemoryType memory_{MemoryType::Device};
-    };
-
-    /**
-     * One Upload buffer holds one slice per frame in flight. You write the current slice and pass its address.
-     */
-    class FrameBuffer {
-    public:
-        void create(Context *ctx, vk::DeviceSize size);
-
-        void destroy();
-
-        void write(std::uint32_t frame, const void *data, vk::DeviceSize size) const;
-
-        [[nodiscard]] vk::DeviceAddress address(std::uint32_t frame) const;
-
-    private:
-        Buffer buffer_{};
-        vk::DeviceSize size_{0};
-        vk::DeviceSize stride_{0};
     };
 }
