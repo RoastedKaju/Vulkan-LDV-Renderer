@@ -59,5 +59,7 @@ namespace lets::samples {
         renderer.destroy();
         window.destroy();
         ctx.shutdown();
+
+        glfwTerminate();
     }
 }

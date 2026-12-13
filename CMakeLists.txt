@@ -101,6 +101,7 @@ target_sources(${PROJECT_NAME} PRIVATE
         "src/samples/LDVtriangle.hpp"
         "src/samples/LDVquad.hpp"
         "src/samples/LDVdepth.hpp"
+        "src/samples/LDVoffscreen.hpp"
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE "src")
