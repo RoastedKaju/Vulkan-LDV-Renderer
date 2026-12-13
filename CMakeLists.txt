@@ -97,6 +97,8 @@ target_sources(${PROJECT_NAME} PRIVATE
         "src/LDVmesh.hpp"
         "src/LDVimgui.cpp"
         "src/LDVimgui.hpp"
+        "src/LDVcamera.cpp"
+        "src/LDVcamera.hpp"
 
         "src/samples/LDVtriangle.hpp"
         "src/samples/LDVquad.hpp"

@@ -4,7 +4,6 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <cstdint>
 #include <vector>
 
 #include "LDVcontext.hpp"
@@ -14,6 +13,7 @@
 #include "LDVbuffer.hpp"
 #include "LDVgltf.hpp"
 #include "LDVmesh.hpp"
+#include "LDVcamera.hpp"
 
 namespace lets::samples {
     struct SponzaSampleVertex {
@@ -70,6 +70,19 @@ namespace lets::samples {
 
         Renderer renderer{};
         renderer.create(&ctx);
+
+        // camera
+        Camera camera{};
+        CameraDesc camera_desc{
+            .movement_speed = 20.0f,
+            .sprint_multiplier = 5.5f,
+            .fov = 90.0f,
+            .near_plane = 0.1f,
+            .far_plane = 1000.0f,
+        };
+        camera.create(&window, camera_desc);
+        camera.set_position(glm::vec3(0.0f, 3.5f, 0.0f));
+        camera.look_at(glm::vec3(1.0f, 3.5f, 0.0f));
 
         // samplers
         Sampler linear_repeat{};
@@ -154,8 +167,23 @@ namespace lets::samples {
         };
         tonemap_pipeline.create(&ctx, tonemap_pipeline_desc);
 
+        double last_time = glfwGetTime();
+        bool tab_was_pressed = false;
+
         while (!glfwWindowShouldClose(window.handle())) {
             glfwPollEvents();
+
+            const double now = glfwGetTime();
+            const auto delta_time = static_cast<float>(now - last_time);
+            last_time = now;
+
+            const bool tab_pressed = glfwGetKey(window.handle(), GLFW_KEY_TAB) == GLFW_PRESS;
+            if (tab_pressed && !tab_was_pressed) {
+                camera.capture_mouse(!camera.is_mouse_captured());
+            }
+            tab_was_pressed = tab_pressed;
+
+            camera.update(delta_time);
 
             if (renderer.begin_frame(window)) {
                 // create frame data
@@ -163,14 +191,14 @@ namespace lets::samples {
                 const float aspect = extent.height > 0 ? static_cast<float>(extent.width) / static_cast<float>(extent.height) : 1.0f;
 
                 SponzaSampleFrameData frame{};
-                frame.view = glm::lookAt(glm::vec3(0.0f, 3.5f, 0.0f), glm::vec3(1.0f, 3.5f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-                frame.proj = glm::perspective(glm::radians(80.0f), aspect, 0.1f, 1000.0f);
+                frame.view = camera.view_matrix();
+                frame.proj = camera.proj_matrix(aspect);
                 frame.view_proj = frame.proj * frame.view;
                 frame_buffer.set_data(&frame, sizeof(frame), 0, renderer.get_frame_index());
 
                 // object data
                 auto model = glm::mat4(1.0f);
-                model = glm::scale(model, glm::vec3(0.5f));
+                model = glm::scale(model, glm::vec3(0.3f));
                 SponzaSampleObjectData object_data{.model = model};
                 object_buffer.set_data(&object_data, sizeof(object_data), 0, renderer.get_frame_index());
 

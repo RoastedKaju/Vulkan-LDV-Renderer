@@ -24,12 +24,12 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 #include "samples/LDVoffscreen.hpp"
 #include "samples/LDVsponza.hpp"
 
-// TODO: create free camera
 // TODO: move the transition and image barrier function to config and rename that file to LDV common
 // TODO: use descriptor to use UBO and SSBO directly instead of sending address via push constant
 // TODO: in dynamic rendering attachment for MSAA use .storeOp = vk::AttachmentStoreOp::eDontCare as we already marked it transient in render target
 // TODO: find a better way instead of adding a flag for swapchain in Render Targets, also make it directly work with MSAA
 // TODO: display image onto imgui object
+// TODO: skybox
 
 int main() {
     lets::samples::sponza_sample();
