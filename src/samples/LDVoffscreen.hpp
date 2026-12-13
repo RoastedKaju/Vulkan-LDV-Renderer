@@ -24,15 +24,15 @@ namespace lets::samples {
         glm::vec2 texCoord;
 
         static std::vector<vk::VertexInputBindingDescription> bindings() {
-            return {{.binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex}};
+            return {{.binding = 0, .stride = sizeof(OffscreenSampleVertex), .inputRate = vk::VertexInputRate::eVertex}};
         }
 
         static std::vector<vk::VertexInputAttributeDescription> attributes() {
             return {
-                {.location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, pos)},
-                {.location = 1, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, normal)},
-                {.location = 2, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, color)},
-                {.location = 3, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, texCoord)},
+                {.location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(OffscreenSampleVertex, pos)},
+                {.location = 1, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(OffscreenSampleVertex, normal)},
+                {.location = 2, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(OffscreenSampleVertex, color)},
+                {.location = 3, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(OffscreenSampleVertex, texCoord)},
             };
         }
     };

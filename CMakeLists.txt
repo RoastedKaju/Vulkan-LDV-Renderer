@@ -102,6 +102,7 @@ target_sources(${PROJECT_NAME} PRIVATE
         "src/samples/LDVquad.hpp"
         "src/samples/LDVdepth.hpp"
         "src/samples/LDVoffscreen.hpp"
+        "src/samples/LDVsponza.hpp"
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE "src")
@@ -166,3 +167,4 @@ add_slang_shader(${PROJECT_NAME} "triangle.slang" "triangle.spv")
 add_slang_shader(${PROJECT_NAME} "quad.slang" "quad.spv")
 add_slang_shader(${PROJECT_NAME} "mesh.slang" "mesh.spv")
 add_slang_shader(${PROJECT_NAME} "tonemap.slang" "tonemap.spv")
+add_slang_shader(${PROJECT_NAME} "sponza.slang" "sponza.spv")

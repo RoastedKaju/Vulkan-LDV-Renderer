@@ -22,19 +22,24 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 #include "samples/LDVquad.hpp"
 #include "samples/LDVdepth.hpp"
 #include "samples/LDVoffscreen.hpp"
+#include "samples/LDVsponza.hpp"
 
-// TODO: create scene loader for sponza
 // TODO: create free camera
 // TODO: move the transition and image barrier function to config and rename that file to LDV common
 // TODO: use descriptor to use UBO and SSBO directly instead of sending address via push constant
 // TODO: in dynamic rendering attachment for MSAA use .storeOp = vk::AttachmentStoreOp::eDontCare as we already marked it transient in render target
 // TODO: find a better way instead of adding a flag for swapchain in Render Targets, also make it directly work with MSAA
+// TODO: display image onto imgui object
 
 int main() {
+    lets::samples::sponza_sample();
+    return EXIT_SUCCESS;
+
     std::print("1. Triangle\n"
         "2. Quad\n"
         "3. Depth\n"
         "4. Offscreen\n"
+        "5. Sponza\n"
         "Select a sample: ");
     std::fflush(stdout);
 
@@ -49,6 +54,8 @@ int main() {
         case 3: lets::samples::depth_sample();
             break;
         case 4: lets::samples::offscreen_sample();
+            break;
+        case 5: lets::samples::sponza_sample();
             break;
         default:
             std::println(stderr, "Invalid choice: {}", choice);

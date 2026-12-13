@@ -151,6 +151,8 @@ namespace lets {
             },
         };
         view_ = device.createImageView(view_info);
+
+        const auto info = allocator.getAllocationInfo2(allocation_);
     }
 
     void Image::destroy() {

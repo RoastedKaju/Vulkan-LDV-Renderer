@@ -1,3 +1,5 @@
+// mesh slang
+
 struct VSIn {
     [[vk::location(0)]] float3 position : POSITION;
     [[vk::location(1)]] float3 normal : NORMAL;

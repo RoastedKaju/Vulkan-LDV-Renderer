@@ -3,10 +3,18 @@
 #include <filesystem>
 #include <vector>
 
-#include "LDVconfig.hpp"
+#include <glm/glm.hpp>
+
 #include "LDVimage.hpp"
 
 namespace lets {
+    struct Vertex {
+        glm::vec3 pos;
+        glm::vec3 normal;
+        glm::vec3 color;
+        glm::vec2 texCoord;
+    };
+
     struct MeshData {
         std::vector<Vertex> vertices;
         std::vector<std::uint32_t> indices;

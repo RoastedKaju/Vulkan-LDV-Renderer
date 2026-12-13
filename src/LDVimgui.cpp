@@ -126,6 +126,8 @@ namespace lets {
         info.MinImageCount = 2;
         info.ImageCount = window->get_swapchain_image_count();
 
+        info.MinAllocationSize = 1024 * 1024;
+
         // Dynamic rendering
         info.UseDynamicRendering = true;
 
