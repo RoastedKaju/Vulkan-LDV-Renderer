@@ -76,7 +76,7 @@ add_executable(${PROJECT_NAME})
 target_sources(${PROJECT_NAME} PRIVATE
         "${LDV_PROFILE_HEADER}"
         "src/LDVmain.cpp"
-        "src/LDVconfig.hpp"
+        "src/LDVcommon.hpp"
         "src/LDVcontext.cpp"
         "src/LDVcontext.hpp"
         "src/LDVwindow.cpp"

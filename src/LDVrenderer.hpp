@@ -4,7 +4,7 @@
 
 #include <array>
 
-#include "LDVconfig.hpp"
+#include "LDVcommon.hpp"
 #include "LDVwindow.hpp"
 #include "LDVimage.hpp"
 
@@ -44,11 +44,6 @@ namespace lets {
             vk::CommandBuffer command_buffer;
             std::uint64_t timeline_value{0}; // value that signals this slot's last submit finished
         };
-
-        void transition(vk::Image image, vk::ImageAspectFlags aspect,
-                        vk::ImageLayout old_layout, vk::ImageLayout new_layout,
-                        vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access,
-                        vk::PipelineStageFlags2 dst_stage, vk::AccessFlags2 dst_access) const;
 
         void transition(Image &image, vk::ImageLayout new_layout) const;
 

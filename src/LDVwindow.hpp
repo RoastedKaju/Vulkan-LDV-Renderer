@@ -7,7 +7,7 @@
 #include <vector>
 #include <array>
 
-#include "LDVconfig.hpp"
+#include "LDVcommon.hpp"
 #include "LDVimage.hpp"
 
 namespace lets {

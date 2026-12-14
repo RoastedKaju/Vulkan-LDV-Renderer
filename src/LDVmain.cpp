@@ -29,7 +29,7 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 // TODO: in dynamic rendering attachment for MSAA use .storeOp = vk::AttachmentStoreOp::eDontCare as we already marked it transient in render target
 // TODO: find a better way instead of adding a flag for swapchain in Render Targets, also make it directly work with MSAA
 // TODO: display image onto imgui object
-// TODO: skybox
+// TODO: skybox and lighting
 
 int main() {
     lets::samples::sponza_sample();

@@ -6,40 +6,11 @@
 #include <stdexcept>
 #include <utility>
 
+#include "LDVcommon.hpp"
 #include "LDVbuffer.hpp"
 #include "LDVcontext.hpp"
 
 namespace lets {
-    namespace {
-        // same as renderer::transition
-        void image_barrier(const vk::CommandBuffer cmd, const vk::Image image, const vk::ImageAspectFlags aspect,
-                           const std::uint32_t base_mip, const std::uint32_t level_count,
-                           const vk::ImageLayout old_layout, const vk::ImageLayout new_layout,
-                           const vk::PipelineStageFlags2 src_stage, const vk::AccessFlags2 src_access,
-                           const vk::PipelineStageFlags2 dst_stage, const vk::AccessFlags2 dst_access) {
-            const vk::ImageMemoryBarrier2 barrier{
-                .srcStageMask = src_stage,
-                .srcAccessMask = src_access,
-                .dstStageMask = dst_stage,
-                .dstAccessMask = dst_access,
-                .oldLayout = old_layout,
-                .newLayout = new_layout,
-                .image = image,
-                .subresourceRange = {
-                    .aspectMask = aspect,
-                    .baseMipLevel = base_mip,
-                    .levelCount = level_count,
-                    .layerCount = 1,
-                },
-            };
-            const vk::DependencyInfo dependency{
-                .imageMemoryBarrierCount = 1,
-                .pImageMemoryBarriers = &barrier,
-            };
-            cmd.pipelineBarrier2(dependency);
-        }
-    }
-
     void Sampler::create(Context *ctx, const SamplerDesc &desc) {
         context_ = ctx;
 
@@ -152,7 +123,7 @@ namespace lets {
         };
         view_ = device.createImageView(view_info);
 
-        const auto info = allocator.getAllocationInfo2(allocation_);
+        static_cast<void>(allocator.getAllocationInfo2(allocation_));
     }
 
     void Image::destroy() {

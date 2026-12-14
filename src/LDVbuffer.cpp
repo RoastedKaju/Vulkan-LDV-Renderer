@@ -2,7 +2,7 @@
 
 #include <cassert>
 
-#include "LDVconfig.hpp"
+#include "LDVcommon.hpp"
 #include "LDVcontext.hpp"
 
 namespace lets {

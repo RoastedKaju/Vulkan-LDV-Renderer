@@ -96,10 +96,16 @@ namespace lets {
         cmd.begin(begin_info);
 
         // image undefined to color attachment
-        transition(acquired_image_.image, vk::ImageAspectFlagBits::eColor,
-                   vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
-                   vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::AccessFlagBits2::eNone,
-                   vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::AccessFlagBits2::eColorAttachmentWrite);
+        image_barrier(cmd,
+                      acquired_image_.image,
+                      vk::ImageAspectFlagBits::eColor,
+                      0, 1,
+                      vk::ImageLayout::eUndefined,
+                      vk::ImageLayout::eColorAttachmentOptimal,
+                      vk::PipelineStageFlagBits2::eNone,
+                      vk::AccessFlagBits2::eNone,
+                      vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                      vk::AccessFlagBits2::eColorAttachmentWrite);
 
         return true;
     }
@@ -109,10 +115,16 @@ namespace lets {
         const vk::CommandBuffer cmd = frame.command_buffer;
 
         // color attachment to present
-        transition(acquired_image_.image, vk::ImageAspectFlagBits::eColor,
-                   vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::ePresentSrcKHR,
-                   vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::AccessFlagBits2::eColorAttachmentWrite,
-                   vk::PipelineStageFlagBits2::eNone, vk::AccessFlagBits2::eNone);
+        image_barrier(cmd,
+                      acquired_image_.image,
+                      vk::ImageAspectFlagBits::eColor,
+                      0, 1,
+                      vk::ImageLayout::eColorAttachmentOptimal,
+                      vk::ImageLayout::ePresentSrcKHR,
+                      vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                      vk::AccessFlagBits2::eColorAttachmentWrite,
+                      vk::PipelineStageFlagBits2::eNone,
+                      vk::AccessFlagBits2::eNone);
 
         cmd.end();
 
@@ -267,41 +279,27 @@ namespace lets {
         active_target_ = nullptr;
     }
 
-    void Renderer::transition(const vk::Image image, const vk::ImageAspectFlags aspect,
-                              const vk::ImageLayout old_layout, const vk::ImageLayout new_layout,
-                              const vk::PipelineStageFlags2 src_stage, const vk::AccessFlags2 src_access,
-                              const vk::PipelineStageFlags2 dst_stage, const vk::AccessFlags2 dst_access) const {
-        const vk::ImageMemoryBarrier2 barrier{
-            .srcStageMask = src_stage,
-            .srcAccessMask = src_access,
-            .dstStageMask = dst_stage,
-            .dstAccessMask = dst_access,
-            .oldLayout = old_layout,
-            .newLayout = new_layout,
-            .image = image,
-            .subresourceRange = {
-                .aspectMask = aspect,
-                .levelCount = 1,
-                .layerCount = 1,
-            },
-        };
-        const vk::DependencyInfo dependency{
-            .imageMemoryBarrierCount = 1,
-            .pImageMemoryBarriers = &barrier,
-        };
-        cmd().pipelineBarrier2(dependency);
-    }
-
     void Renderer::transition(Image &image, const vk::ImageLayout new_layout) const {
-        const vk::ImageLayout old_layout = image.layout();
+        const auto old_layout = image.layout();
+
         if (old_layout == new_layout) {
             return;
         }
-        const Sync src = layout_sync(old_layout);
-        const Sync dst = layout_sync(new_layout);
-        transition(image.handle(), image.aspect(), old_layout,
-                   new_layout, src.stage, src.access,
-                   dst.stage, dst.access);
+
+        const auto src = layout_sync(old_layout);
+        const auto dst = layout_sync(new_layout);
+
+        image_barrier(cmd(),
+                      image.handle(),
+                      image.aspect(),
+                      0,
+                      1,
+                      old_layout,
+                      new_layout,
+                      src.stage,
+                      src.access,
+                      dst.stage,
+                      dst.access);
         image.set_layout(new_layout);
     }
 }
