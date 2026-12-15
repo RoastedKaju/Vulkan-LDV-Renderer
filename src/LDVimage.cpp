@@ -1,10 +1,13 @@
 #include "LDVimage.hpp"
 
 #include <stb_image.h>
+#include <vulkan/vulkan_format_traits.hpp>
 
 #include <cassert>
 #include <stdexcept>
 #include <utility>
+#include <filesystem>
+#include <memory>
 
 #include "LDVcommon.hpp"
 #include "LDVbuffer.hpp"
@@ -79,6 +82,9 @@ namespace lets {
         aspect_ = desc.aspect;
         layout_ = vk::ImageLayout::eUndefined;
         samples_ = desc.samples;
+        array_layers_ = desc.array_layers;
+        flags_ = desc.flags;
+        view_type_ = desc.view_type;
         assert(samples_ == vk::SampleCountFlagBits::e1 || desc.mip_levels == 1);
 
         const auto device = context_->get_device();
@@ -90,11 +96,12 @@ namespace lets {
         }
 
         const vk::ImageCreateInfo image_info{
+            .flags = desc.flags,
             .imageType = vk::ImageType::e2D,
             .format = format_,
             .extent = {.width = extent_.width, .height = extent_.height, .depth = 1},
             .mipLevels = mip_levels_,
-            .arrayLayers = 1,
+            .arrayLayers = desc.array_layers,
             .samples = samples_,
             .tiling = vk::ImageTiling::eOptimal,
             .usage = usage,
@@ -111,14 +118,14 @@ namespace lets {
 
         const vk::ImageViewCreateInfo view_info{
             .image = image_,
-            .viewType = vk::ImageViewType::e2D,
+            .viewType = desc.view_type,
             .format = format_,
             .subresourceRange = {
                 .aspectMask = aspect_,
                 .baseMipLevel = 0,
                 .levelCount = mip_levels_,
                 .baseArrayLayer = 0,
-                .layerCount = 1,
+                .layerCount = desc.array_layers,
             },
         };
         view_ = device.createImageView(view_info);
@@ -147,7 +154,7 @@ namespace lets {
     }
 
     void Image::set_data(const void *data, const vk::DeviceSize size) {
-        assert(size == static_cast<vk::DeviceSize>(extent_.width) * extent_.height * 4 && "expects tightly packed RGBA8");
+        assert(size == static_cast<vk::DeviceSize>(extent_.width) * extent_.height * vk::blockSize(format_) && "expects tightly packed pixels");
         assert(samples_ == vk::SampleCountFlagBits::e1);
 
         if (mip_levels_ > 1) {

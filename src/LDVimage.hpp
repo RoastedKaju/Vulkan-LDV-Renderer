@@ -57,6 +57,9 @@ namespace lets {
         std::uint32_t mip_levels{1};
         vk::ImageAspectFlags aspect{vk::ImageAspectFlagBits::eColor};
         vk::SampleCountFlagBits samples{vk::SampleCountFlagBits::e1};
+        std::uint32_t array_layers{1};
+        vk::ImageCreateFlags flags{};
+        vk::ImageViewType view_type{vk::ImageViewType::e2D};
     };
 
     class Image {
@@ -98,6 +101,9 @@ namespace lets {
         std::uint32_t mip_levels_{1};
         vk::ImageAspectFlags aspect_{vk::ImageAspectFlagBits::eColor};
         vk::SampleCountFlagBits samples_{vk::SampleCountFlagBits::e1};
+        std::uint32_t array_layers_{1};
+        vk::ImageCreateFlags flags_{};
+        vk::ImageViewType view_type_{vk::ImageViewType::e2D};
     };
 
     struct RenderTargetDesc {
@@ -148,5 +154,9 @@ namespace lets {
         return static_cast<std::uint32_t>(std::bit_width(std::max(width, height)));
     }
 
+    /**
+     * Generic image-loading utility.
+     * It is upto Vulkan image to use sRGB for color, emissive and linera for normal, metallic and occlusion.
+     */
     ImageData load_image(const std::string &path);
 }

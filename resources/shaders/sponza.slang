@@ -59,7 +59,7 @@ float4 fsMain(VSOut input) : SV_Target {
     float3 n = normalize(input.normal);
     float3 light_dir = normalize(float3(0.4, 0.8, 0.6)); // towards the light, world space
     float diffuse = max(dot(n, light_dir), 0.0);
-    float3 lighting = float3(0.35, 0.25, 0.15) + diffuse;
+    float3 lighting = float3(0.10, 0.10, 0.20) + diffuse;
 
     float3 albedo = texel.rgb * input.color;
     return float4(albedo * lighting, 1.0);

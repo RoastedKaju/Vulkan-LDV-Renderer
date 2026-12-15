@@ -23,6 +23,13 @@ namespace lets {
         vk::DeviceSize alignment{256};
     };
 
+    /**
+     * When using buffers via BDA and pushing the address via Push Constants use storage buffers.
+     * Keep uniform type for traditional descriptor backed uniform buffers.
+     * Another distinction when you should UBO over SSBO is when the data is read only, but even still if you are sending address via PC use storage flag.
+     * You can also use BDA storage buffer if you ever decide to do vertex pulling.
+     * 
+     */
     class Buffer {
     public:
         void create(Context *ctx, const BufferDesc &desc);
