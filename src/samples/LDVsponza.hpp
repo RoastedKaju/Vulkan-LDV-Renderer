@@ -15,7 +15,7 @@
 #include "LDVmesh.hpp"
 #include "LDVcamera.hpp"
 #include "LDVimage.hpp"
-#include "LDVcubemap.hpp"
+#include "LDVskybox.hpp"
 
 namespace lets::samples {
     struct SponzaSampleVertex {
@@ -61,6 +61,12 @@ namespace lets::samples {
         std::uint32_t sampler;
     };
 
+    struct SponzaSampleSkycubePushConstants {
+        glm::mat4 view_proj;
+        std::uint32_t texture;
+        std::uint32_t sampler;
+    };
+
     struct SponzaSampleTonemapPushConstants {
         std::uint32_t texture;
         std::uint32_t sampler;
@@ -78,22 +84,6 @@ namespace lets::samples {
 
         Renderer renderer{};
         renderer.create(&ctx);
-
-        // compute shader
-        Shader cube_compute{};
-        cube_compute.create(&ctx, "shaders/cube_compute.spv");
-
-        HDRIData sky_hdri_data = load_High_dynamic_range_image("../resources/images/sky.hdr");
-        std::println("HDR Image {}, {}, {}", sky_hdri_data.width, sky_hdri_data.height, sky_hdri_data.pixels.size());
-
-        // for face size
-        // 2048×1024	512
-        // 4096×2048	1024
-        // panorama_width / 4
-        Image skybox = create_cubemap_from_hdri(&ctx, sky_hdri_data, 512, cube_compute.get_module());
-        const std::uint32_t skybox_index = ctx.get_descriptor_manager().add_texture(skybox.view());
-
-        cube_compute.destroy();
 
         // camera
         Camera camera{};
@@ -124,8 +114,11 @@ namespace lets::samples {
         Shader tonemap_shader{};
         tonemap_shader.create(&ctx, "shaders/tonemap.spv");
 
-        Shader skybox_shader{};
-        skybox_shader.create(&ctx, "shaders/skybox.spv");
+        // Shader skybox_shader{};
+        // skybox_shader.create(&ctx, "shaders/skybox.spv");
+
+        Shader skycube_shader{};
+        skycube_shader.create(&ctx, "shaders/skycube.spv");
 
         // model
         auto scene = load_gltf_scene("../resources/models/sponza.glb");
@@ -133,6 +126,10 @@ namespace lets::samples {
         for (std::size_t i = 0; i < meshes.size(); ++i) {
             meshes.at(i).create(&ctx, scene, scene.meshes.at(i));
         }
+
+        // load cubemap
+        Skybox skybox{};
+        skybox.create(&ctx, "../resources/images/sky.hdr");
 
         // frame data buffer
         Buffer frame_buffer{};
@@ -184,9 +181,24 @@ namespace lets::samples {
         };
         mesh_pipeline.create(&ctx, mesh_pipeline_desc);
 
-        Pipeline skybox_pipeline{};
-        PipelineDesc skybox_pipeline_desc{
-            .shader_module = skybox_shader.get_module(),
+        // Pipeline skybox_pipeline{};
+        // PipelineDesc skybox_pipeline_desc{
+        //     .shader_module = skybox_shader.get_module(),
+        //     .color_formats = {vk::Format::eR16G16B16A16Sfloat},
+        //     .depth_format = scene_target.depth_format(),
+        //     .cull_mode = vk::CullModeFlagBits::eNone,
+        //     .samples = sponza_msaa_sample_count,
+        //     .depth_test = true,
+        //     .depth_write = false,
+        //     .set_layouts = {ctx.get_descriptor_manager().layout()},
+        //     .push_constant_size = sizeof(SponzaSampleSkyboxPushConstants),
+        // };
+        // skybox_pipeline.create(&ctx, skybox_pipeline_desc);
+
+
+        Pipeline skycube_pipeline{};
+        PipelineDesc skycube_pipeline_desc{
+            .shader_module = skycube_shader.get_module(),
             .color_formats = {vk::Format::eR16G16B16A16Sfloat},
             .depth_format = scene_target.depth_format(),
             .cull_mode = vk::CullModeFlagBits::eNone,
@@ -194,9 +206,9 @@ namespace lets::samples {
             .depth_test = true,
             .depth_write = false,
             .set_layouts = {ctx.get_descriptor_manager().layout()},
-            .push_constant_size = sizeof(SponzaSampleSkyboxPushConstants),
+            .push_constant_size = sizeof(SponzaSampleSkycubePushConstants),
         };
-        skybox_pipeline.create(&ctx, skybox_pipeline_desc);
+        skycube_pipeline.create(&ctx, skycube_pipeline_desc);
 
         Pipeline tonemap_pipeline{};
         PipelineDesc tonemap_pipeline_desc{
@@ -263,14 +275,24 @@ namespace lets::samples {
                     }
 
                     // draw skybox
-                    skybox_pipeline.bind(renderer.cmd());
-                    SponzaSampleSkyboxPushConstants sky_pc{
-                        .inv_view_proj = glm::inverse(frame.proj * glm::mat4(glm::mat3(frame.view))),
-                        .texture = skybox_index,
+                    // skybox_pipeline.bind(renderer.cmd());
+                    // SponzaSampleSkyboxPushConstants sky_pc{
+                    //     .inv_view_proj = glm::inverse(frame.proj * glm::mat4(glm::mat3(frame.view))),
+                    //     .texture = skybox.get_texture_index(),
+                    //     .sampler = clamp_sampler_index,
+                    // };
+                    // skybox_pipeline.push(renderer.cmd(), sky_pc);
+                    // renderer.cmd().draw(3, 1, 0, 0);
+
+                    // draw skybox
+                    skycube_pipeline.bind(renderer.cmd());
+                    SponzaSampleSkycubePushConstants sky_pc{
+                        .view_proj = frame.proj * glm::mat4(glm::mat3(frame.view)),
+                        .texture = skybox.get_texture_index(),
                         .sampler = clamp_sampler_index,
                     };
-                    skybox_pipeline.push(renderer.cmd(), sky_pc);
-                    renderer.cmd().draw(3, 1, 0, 0);
+                    skycube_pipeline.push(renderer.cmd(), sky_pc);
+                    renderer.cmd().draw(36, 1, 0, 0);
                 }
                 renderer.end_pass();
 
@@ -296,7 +318,8 @@ namespace lets::samples {
         renderer.wait_idle();
 
         tonemap_pipeline.destroy();
-        skybox_pipeline.destroy();
+        // skybox_pipeline.destroy();
+        skycube_pipeline.destroy();
         mesh_pipeline.destroy();
         back_buffer.destroy();
         scene_target.destroy();
@@ -306,11 +329,11 @@ namespace lets::samples {
             mesh.destroy();
         }
         tonemap_shader.destroy();
-        skybox_shader.destroy();
+        // skybox_shader.destroy();
+        skycube_shader.destroy();
         mesh_shader.destroy();
         linear_clamp.destroy();
         linear_repeat.destroy();
-        ctx.get_descriptor_manager().remove_texture(skybox_index);
         skybox.destroy();
         renderer.destroy();
         window.destroy();

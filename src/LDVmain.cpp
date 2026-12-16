@@ -27,9 +27,10 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 // TODO: in dynamic rendering attachment for MSAA use .storeOp = vk::AttachmentStoreOp::eDontCare as we already marked it transient in render target
 // TODO: find a better way instead of adding a flag for swapchain in Render Targets, also make it directly work with MSAA
 // TODO: display image onto imgui object
-// TODO: skybox class that has its own shader which creates a cube mesh
 // TODO: lighting
 // TODO: add the remaining attributes in GLTF loader and assign them correct formats in image, so we can start on PBR
+// TODO: handle empty textures by creating base colors, also handle color factors in loaded meshes
+// TODO: investigate the near clip shimmering/Z-fighting/vibration when set to 0.1
 
 int main() {
     lets::samples::sponza_sample();

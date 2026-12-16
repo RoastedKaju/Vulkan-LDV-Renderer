@@ -101,6 +101,8 @@ target_sources(${PROJECT_NAME} PRIVATE
         "src/LDVcamera.hpp"
         "src/LDVcubemap.cpp"
         "src/LDVcubemap.hpp"
+        "src/LDVskybox.cpp"
+        "src/LDVskybox.hpp"
 
         "src/samples/LDVtriangle.hpp"
         "src/samples/LDVquad.hpp"
@@ -174,3 +176,4 @@ add_slang_shader(${PROJECT_NAME} "tonemap.slang" "tonemap.spv")
 add_slang_shader(${PROJECT_NAME} "sponza.slang" "sponza.spv")
 add_slang_shader(${PROJECT_NAME} "cube_compute.slang" "cube_compute.spv" -entry csMain -stage compute)
 add_slang_shader(${PROJECT_NAME} "skybox.slang" "skybox.spv")
+add_slang_shader(${PROJECT_NAME} "skycube.slang" "skycube.spv")
