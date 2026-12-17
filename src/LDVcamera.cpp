@@ -140,7 +140,10 @@ namespace lets {
 
     glm::mat4 Camera::proj_matrix(const float aspect_ratio) const {
         const float safe_aspect = aspect_ratio > 0.0f ? aspect_ratio : 1.0f;
-        const glm::mat4 proj = glm::perspective(glm::radians(desc_.fov), safe_aspect, desc_.near_plane, desc_.far_plane);
-        return proj;
+
+        // const glm::mat4 proj = glm::perspective(glm::radians(desc_.fov), safe_aspect, desc_.near_plane, desc_.far_plane);
+        // return proj;
+
+        return glm::perspectiveRH_ZO(glm::radians(desc_.fov), safe_aspect, desc_.far_plane, desc_.near_plane);
     }
 }

@@ -91,7 +91,7 @@ namespace lets::samples {
             .movement_speed = 20.0f,
             .sprint_multiplier = 5.5f,
             .fov = 90.0f,
-            .near_plane = 1.0f,
+            .near_plane = 0.1f,
             .far_plane = 1000.0f,
         };
         camera.create(&window, camera_desc);

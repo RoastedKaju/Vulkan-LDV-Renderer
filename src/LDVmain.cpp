@@ -33,8 +33,8 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 // TODO: investigate the near clip shimmering/Z-fighting/vibration when set to 0.1
 
 int main() {
-    lets::samples::sponza_sample();
-    return EXIT_SUCCESS;
+    // lets::samples::sponza_sample();
+    // return EXIT_SUCCESS;
 
     std::print("1. Triangle\n"
         "2. Quad\n"

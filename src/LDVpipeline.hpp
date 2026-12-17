@@ -49,7 +49,7 @@ namespace lets {
         // depth
         bool depth_test{false};
         bool depth_write{false};
-        vk::CompareOp depth_compare{vk::CompareOp::eLess};
+        vk::CompareOp depth_compare{vk::CompareOp::eGreater};
 
         // color blend, applied to every color attachment
         BlendMode blend{BlendMode::None};

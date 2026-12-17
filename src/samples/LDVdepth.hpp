@@ -128,7 +128,7 @@ namespace lets::samples {
 
                 DepthSampleFrameData frame{};
                 frame.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-                frame.proj = glm::perspective(glm::radians(60.0f), aspect, 0.1f, 100.0f);
+                frame.proj = glm::perspectiveRH_ZO(glm::radians(60.0f), aspect, 100.0f, 0.1f);
                 frame.view_proj = frame.proj * frame.view;
                 frame_buffer.set_data(&frame, sizeof(frame), 0, renderer.get_frame_index());
 

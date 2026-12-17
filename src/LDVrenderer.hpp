@@ -13,7 +13,7 @@ namespace lets {
 
     struct PassOptions {
         vk::ClearColorValue clear_color{std::array{0.0f, 0.0f, 0.0f, 1.0f}};
-        float clear_depth{1.0f};
+        float clear_depth{0.0f}; // 0.0f for reverse Z
         bool clear{true}; // false = load what is already in the attachments
         bool store_depth{false}; // true if a later pass loads or samples this depth
     };
