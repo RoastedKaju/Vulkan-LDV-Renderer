@@ -11,11 +11,11 @@ namespace lets {
 
     class Mesh {
     public:
-        void create(Context *ctx, const Scene &scene, const MeshData &mesh);
+        void create(Context *ctx, const MeshData &mesh);
 
         void destroy();
 
-        [[nodiscard]] std::uint32_t get_base_color_index() const { return base_color_index_; }
+        [[nodiscard]] int get_material_index() const { return material_index_; }
         [[nodiscard]] const Buffer &get_vertex_buffer() const { return vertex_buffer_; }
         [[nodiscard]] const Buffer &get_index_buffer() const { return index_buffer_; }
         [[nodiscard]] std::uint32_t get_vertex_count() const { return vertex_count_; }
@@ -32,7 +32,6 @@ namespace lets {
         Buffer vertex_buffer_;
         Buffer index_buffer_;
 
-        Image base_color_;
-        std::uint32_t base_color_index_{0};
+        int material_index_{-1};
     };
 }

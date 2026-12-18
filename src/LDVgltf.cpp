@@ -5,6 +5,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <print>
 
 namespace lets {
     namespace {
@@ -25,8 +26,9 @@ namespace lets {
             MeshData mesh;
 
             const cgltf_accessor *positions = nullptr;
-            const cgltf_accessor *colors = nullptr;
             const cgltf_accessor *normals = nullptr;
+            const cgltf_accessor *tangents = nullptr;
+            const cgltf_accessor *colors = nullptr;
             const cgltf_accessor *uvs = nullptr;
 
             for (cgltf_size i = 0; i < prim.attributes_count; ++i) {
@@ -35,7 +37,9 @@ namespace lets {
                     positions = attr.data;
                 } else if (attr.type == cgltf_attribute_type_normal) {
                     normals = attr.data;
-                } else if (attr.type == cgltf_attribute_type_color) {
+                } else if (attr.type == cgltf_attribute_type_tangent) {
+                    tangents = attr.data;
+                } else if (attr.type == cgltf_attribute_type_color && attr.index == 0) {
                     colors = attr.data;
                 } else if (attr.type == cgltf_attribute_type_texcoord && attr.index == 0) {
                     uvs = attr.data;
@@ -49,35 +53,37 @@ namespace lets {
             // vertices
             mesh.vertices.resize(positions->count);
 
-            std::vector<float> pos = unpack_gltf_accessor(positions);
+            const std::vector<float> pos = unpack_gltf_accessor(positions);
             for (size_t i = 0; i < mesh.vertices.size(); ++i) {
                 mesh.vertices[i].pos = {pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]};
             }
 
             if (normals) {
-                std::vector<float> n = unpack_gltf_accessor(normals);
+                const std::vector<float> n = unpack_gltf_accessor(normals);
                 for (size_t i = 0; i < mesh.vertices.size(); ++i) {
                     mesh.vertices[i].normal = {n[i * 3], n[i * 3 + 1], n[i * 3 + 2]};
                 }
-            } else {
-                for (Vertex &v: mesh.vertices) {
-                    v.normal = {0.0f, 0.0f, 1.0f};
+            }
+
+            if (tangents) {
+                const std::vector<float> t = unpack_gltf_accessor(tangents); // always vec4
+                for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+                    mesh.vertices[i].tangent = {t[i * 4], t[i * 4 + 1], t[i * 4 + 2], t[i * 4 + 3]};
                 }
             }
 
             if (colors) {
-                std::vector<float> c = unpack_gltf_accessor(colors);
+                // COLOR_0 can be vec3 or vec4
+                const cgltf_size components = cgltf_num_components(colors->type);
+                const std::vector<float> c = unpack_gltf_accessor(colors);
                 for (size_t i = 0; i < mesh.vertices.size(); ++i) {
-                    mesh.vertices[i].color = {c[i * 3], c[i * 3 + 1], c[i * 3 + 2]};
-                }
-            } else {
-                for (Vertex &v: mesh.vertices) {
-                    v.color = {1.0f, 1.0f, 1.0f};
+                    const size_t base = i * components;
+                    mesh.vertices[i].color = {c[base], c[base + 1], c[base + 2], components == 4 ? c[base + 3] : 1.0f};
                 }
             }
 
             if (uvs) {
-                std::vector<float> t = unpack_gltf_accessor(uvs);
+                const std::vector<float> t = unpack_gltf_accessor(uvs);
                 for (size_t i = 0; i < mesh.vertices.size(); ++i) {
                     mesh.vertices[i].texCoord = {t[i * 2], t[i * 2 + 1]};
                 }
@@ -126,6 +132,59 @@ namespace lets {
             stbi_image_free(pixels);
             return result;
         }
+
+        Material load_gltf_material(const cgltf_data *data, const cgltf_material &src) {
+            Material material;
+
+            // texture view -> index of the image it uses, -1 if there is none
+            const auto image_of = [data](const cgltf_texture_view &view) -> int {
+                if (!view.texture || !view.texture->image) {
+                    return -1;
+                }
+                return static_cast<int>(cgltf_image_index(data, view.texture->image));
+            };
+
+            if (src.has_pbr_metallic_roughness) {
+                const cgltf_pbr_metallic_roughness &pbr = src.pbr_metallic_roughness;
+                material.base_color_factor = {
+                    pbr.base_color_factor[0], pbr.base_color_factor[1],
+                    pbr.base_color_factor[2], pbr.base_color_factor[3],
+                };
+                material.base_color_image = image_of(pbr.base_color_texture);
+                material.metallic_factor = pbr.metallic_factor;
+                material.roughness_factor = pbr.roughness_factor;
+                material.metallic_roughness_image = image_of(pbr.metallic_roughness_texture);
+            }
+
+            material.normal_image = image_of(src.normal_texture);
+            if (material.normal_image >= 0) {
+                material.normal_scale = src.normal_texture.scale;
+            }
+
+            material.occlusion_image = image_of(src.occlusion_texture);
+            if (material.occlusion_image >= 0) {
+                material.occlusion_strength = src.occlusion_texture.scale; // cgltf stores strength in "scale"
+            }
+
+            material.emissive_image = image_of(src.emissive_texture);
+            material.emissive_factor = {src.emissive_factor[0], src.emissive_factor[1], src.emissive_factor[2]};
+
+            switch (src.alpha_mode) {
+                case cgltf_alpha_mode_mask:
+                    material.alpha_mode = AlphaMode::Mask;
+                    break;
+                case cgltf_alpha_mode_blend:
+                    material.alpha_mode = AlphaMode::Blend;
+                    break;
+                default:
+                    material.alpha_mode = AlphaMode::Opaque;
+                    break;
+            }
+            material.alpha_cutoff = src.alpha_cutoff;
+            material.double_sided = src.double_sided;
+
+            return material;
+        }
     }
 
     Scene load_gltf_scene(const std::filesystem::path &path) {
@@ -158,22 +217,17 @@ namespace lets {
 
         // materials
         for (cgltf_size i = 0; i < data->materials_count; ++i) {
-            const cgltf_material &src = data->materials[i];
-            Material material;
-
-            if (src.has_pbr_metallic_roughness) {
-                const cgltf_texture *tex = src.pbr_metallic_roughness.base_color_texture.texture;
-                if (tex && tex->image) {
-                    material.base_color_image = static_cast<int>(cgltf_image_index(data, tex->image));
-                }
-            }
-
-            scene.materials.push_back(material);
+            scene.materials.push_back(load_gltf_material(data, data->materials[i]));
         }
 
         // images
         for (cgltf_size i = 0; i < data->images_count; ++i) {
-            scene.images.push_back(load_gltf_image(data->images[i], path.parent_path()));
+            try {
+                scene.images.push_back(load_gltf_image(data->images[i], path.parent_path()));
+            } catch (const std::exception &e) {
+                std::println(stderr, "glTF image {} skipped: {}", i, e.what());
+                scene.images.push_back(ImageData{.pixels = {255, 255, 255, 255}, .width = 1, .height = 1});
+            }
         }
 
         // free data

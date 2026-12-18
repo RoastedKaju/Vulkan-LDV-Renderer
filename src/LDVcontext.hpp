@@ -1,12 +1,12 @@
 #pragma once
 
-#include "LDVdescriptor.hpp"
-
 #include <vulkan/vulkan.hpp>
 #include <profiles/vulkan_profiles.hpp>
 #include <vk_mem_alloc.hpp>
 
 #include <functional>
+
+#include "LDVdescriptor.hpp"
 
 namespace lets {
     inline static bool glfw_initialized = false;

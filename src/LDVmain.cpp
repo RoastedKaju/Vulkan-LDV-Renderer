@@ -30,7 +30,8 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 // TODO: lighting
 // TODO: add the remaining attributes in GLTF loader and assign them correct formats in image, so we can start on PBR
 // TODO: handle empty textures by creating base colors, also handle color factors in loaded meshes
-// TODO: investigate the near clip shimmering/Z-fighting/vibration when set to 0.1
+// TODO: promote material library to be global not just dependent on a single scene
+// TODO: fix other examples to work with current mesh setup
 
 int main() {
     // lets::samples::sponza_sample();
@@ -52,9 +53,9 @@ int main() {
             break;
         case 2: lets::samples::quad_sample();
             break;
-        case 3: lets::samples::depth_sample();
+        // case 3: lets::samples::depth_sample();
             break;
-        case 4: lets::samples::offscreen_sample();
+        // case 4: lets::samples::offscreen_sample();
             break;
         case 5: lets::samples::sponza_sample();
             break;

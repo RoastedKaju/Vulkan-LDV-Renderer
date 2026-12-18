@@ -16,28 +16,9 @@
 #include "LDVcamera.hpp"
 #include "LDVimage.hpp"
 #include "LDVskybox.hpp"
+#include "LDVmaterial.hpp"
 
 namespace lets::samples {
-    struct SponzaSampleVertex {
-        glm::vec3 pos;
-        glm::vec3 normal;
-        glm::vec3 color;
-        glm::vec2 texCoord;
-
-        static std::vector<vk::VertexInputBindingDescription> bindings() {
-            return {{.binding = 0, .stride = sizeof(SponzaSampleVertex), .inputRate = vk::VertexInputRate::eVertex}};
-        }
-
-        static std::vector<vk::VertexInputAttributeDescription> attributes() {
-            return {
-                {.location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(SponzaSampleVertex, pos)},
-                {.location = 1, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(SponzaSampleVertex, normal)},
-                {.location = 2, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(SponzaSampleVertex, color)},
-                {.location = 3, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(SponzaSampleVertex, texCoord)},
-            };
-        }
-    };
-
     struct SponzaSampleFrameData {
         glm::mat4 view;
         glm::mat4 proj;
@@ -49,10 +30,10 @@ namespace lets::samples {
     };
 
     struct SponzaSamplePushConstants {
-        vk::DeviceAddress frame_data;
-        vk::DeviceAddress object_data;
-        std::uint32_t texture;
-        std::uint32_t sampler;
+        vk::DeviceAddress frame_data{};
+        vk::DeviceAddress object_data{};
+        GPUMaterial material;
+        std::uint32_t sampler{};
     };
 
     struct SponzaSampleSkyboxPushConstants {
@@ -122,9 +103,14 @@ namespace lets::samples {
 
         // model
         auto scene = load_gltf_scene("../resources/models/sponza.glb");
+
+        // material library
+        MaterialLibrary materials{};
+        materials.create(&ctx, scene);
+
         std::vector<Mesh> meshes(scene.meshes.size());
         for (std::size_t i = 0; i < meshes.size(); ++i) {
-            meshes.at(i).create(&ctx, scene, scene.meshes.at(i));
+            meshes.at(i).create(&ctx, scene.meshes.at(i));
         }
 
         // load cubemap
@@ -168,8 +154,8 @@ namespace lets::samples {
         Pipeline mesh_pipeline{};
         PipelineDesc mesh_pipeline_desc{
             .shader_module = mesh_shader.get_module(),
-            .vertex_bindings = SponzaSampleVertex::bindings(),
-            .vertex_attributes = SponzaSampleVertex::attributes(),
+            .vertex_bindings = Vertex::bindings(),
+            .vertex_attributes = Vertex::attributes(),
             .color_formats = {vk::Format::eR16G16B16A16Sfloat}, // HDR format
             .depth_format = scene_target.depth_format(),
             .cull_mode = vk::CullModeFlagBits::eBack,
@@ -265,7 +251,7 @@ namespace lets::samples {
                         SponzaSamplePushConstants pc{
                             .frame_data = frame_buffer.address(renderer.get_frame_index()),
                             .object_data = object_buffer.address(renderer.get_frame_index()),
-                            .texture = mesh.get_base_color_index(),
+                            .material = materials.get(mesh.get_material_index()),
                             .sampler = sampler_index,
                         };
                         mesh_pipeline.push(renderer.cmd(), pc);
@@ -328,6 +314,7 @@ namespace lets::samples {
         for (auto &mesh: meshes) {
             mesh.destroy();
         }
+        materials.destroy();
         tonemap_shader.destroy();
         // skybox_shader.destroy();
         skycube_shader.destroy();

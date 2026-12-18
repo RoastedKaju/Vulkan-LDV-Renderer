@@ -103,6 +103,8 @@ target_sources(${PROJECT_NAME} PRIVATE
         "src/LDVcubemap.hpp"
         "src/LDVskybox.cpp"
         "src/LDVskybox.hpp"
+        "src/LDVmaterial.cpp"
+        "src/LDVmaterial.hpp"
 
         "src/samples/LDVtriangle.hpp"
         "src/samples/LDVquad.hpp"

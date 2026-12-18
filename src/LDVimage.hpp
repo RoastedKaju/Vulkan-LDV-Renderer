@@ -6,6 +6,9 @@
 namespace lets {
     class Context;
 
+    // ==========================================
+    // SAMPLER
+    // ==========================================
     struct SamplerDesc {
         vk::Filter min_filter{vk::Filter::eLinear};
         vk::Filter mag_filter{vk::Filter::eLinear};
@@ -36,15 +39,9 @@ namespace lets {
         vk::Sampler sampler_{nullptr};
     };
 
-    /**
-     * Raw image data, not Vulkan related
-     * For now always RGBA, 4 bytes
-     */
-    struct ImageData {
-        std::vector<std::uint8_t> pixels;
-        std::uint32_t width{0};
-        std::uint32_t height{0};
-    };
+    // ==========================================
+    // IMAGE
+    // ==========================================
 
     /**
      * eTransferDst and eTransferSrc when mipped are added automatically
@@ -106,6 +103,10 @@ namespace lets {
         vk::ImageViewType view_type_{vk::ImageViewType::e2D};
     };
 
+    // ==========================================
+    // RENDER TARGET
+    // ==========================================
+
     struct RenderTargetDesc {
         bool swapchain{false}; // color 0 is the acquired swapchain image
         std::vector<vk::Format> color_formats; // owned color images (offscreen)
@@ -150,13 +151,68 @@ namespace lets {
         Image depth_{};
     };
 
-    [[nodiscard]] constexpr std::uint32_t mip_levels(const std::uint32_t width, const std::uint32_t height) {
-        return static_cast<std::uint32_t>(std::bit_width(std::max(width, height)));
-    }
+    // ==========================================
+    // DEFAULT IMAGE FALLBACKS
+    // ==========================================
+
+    /**
+     *   slot                  value             format
+     *   base color            white             sRGB
+     *   emissive              black             sRGB
+     *   metallic-roughness    white             UNORM
+     *   occlusion             white             UNORM
+     *   normal                flat (128,128,255) UNORM
+     */
+    class DefaultImages {
+    public:
+        void create(Context *ctx);
+
+        void destroy();
+
+        [[nodiscard]] std::uint32_t base_color() const { return white_srgb_.index; }
+        [[nodiscard]] std::uint32_t emissive() const { return black_srgb_.index; }
+        [[nodiscard]] std::uint32_t metallic_roughness() const { return white_linear_.index; }
+        [[nodiscard]] std::uint32_t occlusion() const { return white_linear_.index; }
+        [[nodiscard]] std::uint32_t normal() const { return flat_normal_.index; }
+
+    private:
+        struct Entry {
+            Image image;
+            std::uint32_t index{0};
+        };
+
+        void make(Entry &entry, vk::Format format, const std::array<std::uint8_t, 4> &rgba) const;
+
+        void release(Entry &entry) const;
+
+        Context *context_{nullptr};
+        Entry white_srgb_; // base color
+        Entry black_srgb_; // emissive
+        Entry white_linear_; // metallic-roughness, occlusion
+        Entry flat_normal_; // normal
+    };
+
+    // ==========================================
+    // IMAGE LOADER
+    // ==========================================
+
+    /**
+     * Raw image data, not Vulkan related
+     * For now always RGBA, 4 bytes
+     */
+    struct ImageData {
+        std::vector<std::uint8_t> pixels;
+        std::uint32_t width{0};
+        std::uint32_t height{0};
+    };
 
     /**
      * Generic image-loading utility.
      * It is upto Vulkan image to use sRGB for color, emissive and linera for normal, metallic and occlusion.
      */
     ImageData load_image(const std::string &path);
+
+    [[nodiscard]] constexpr std::uint32_t mip_levels(const std::uint32_t width, const std::uint32_t height) {
+        return static_cast<std::uint32_t>(std::bit_width(std::max(width, height)));
+    }
 }
