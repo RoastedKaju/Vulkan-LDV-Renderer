@@ -43,6 +43,7 @@ namespace lets::samples {
                 renderer.begin_pass(back_buffer);
                 {
                     pipeline.bind(renderer.cmd());
+                    renderer.cmd().setCullMode(vk::CullModeFlagBits::eNone);
                     renderer.cmd().draw(3, 1, 0, 0);
                 }
                 renderer.end_pass();

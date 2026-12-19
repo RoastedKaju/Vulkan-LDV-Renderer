@@ -91,6 +91,7 @@ namespace lets::samples {
                 renderer.begin_pass(back_buffer);
                 {
                     pipeline.bind(renderer.cmd());
+                    renderer.cmd().setCullMode(vk::CullModeFlagBits::eNone);
                     renderer.cmd().bindVertexBuffers(0, vertex_buffer.handle(), vk::DeviceSize{0});
                     renderer.cmd().bindIndexBuffer(index_buffer.handle(), 0, vk::IndexType::eUint16);
                     renderer.cmd().drawIndexed(6, 1, 0, 0, 0);
