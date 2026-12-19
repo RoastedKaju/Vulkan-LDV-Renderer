@@ -128,7 +128,7 @@ namespace lets {
 
         const vk::PipelineRasterizationStateCreateInfo raster{
             .polygonMode = desc.polygon_mode,
-            .cullMode = desc.cull_mode,
+            // .cullMode = desc.cull_mode,
             .frontFace = desc.front_face,
             .lineWidth = desc.line_width,
         };
@@ -153,6 +153,7 @@ namespace lets {
         constexpr std::array dynamic_states{
             vk::DynamicState::eViewport,
             vk::DynamicState::eScissor,
+            vk::DynamicState::eCullMode,
         };
         const vk::PipelineDynamicStateCreateInfo dynamic{
             .dynamicStateCount = static_cast<std::uint32_t>(dynamic_states.size()),

@@ -80,7 +80,6 @@ namespace lets::samples {
             .vertex_bindings = QuadVertex::bindings(),
             .vertex_attributes = QuadVertex::attributes(),
             .color_formats = {window.get_swapchain_format()},
-            .cull_mode = vk::CullModeFlagBits::eNone,
         };
         pipeline.create(&ctx, pipeline_desc);
 

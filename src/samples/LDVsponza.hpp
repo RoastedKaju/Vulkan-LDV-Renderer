@@ -173,7 +173,6 @@ namespace lets::samples {
             .vertex_attributes = Vertex::attributes(),
             .color_formats = {vk::Format::eR16G16B16A16Sfloat}, // HDR format
             .depth_format = scene_target.depth_format(),
-            .cull_mode = vk::CullModeFlagBits::eBack,
             .samples = sponza_msaa_sample_count,
             .depth_test = true,
             .depth_write = true,
@@ -202,7 +201,6 @@ namespace lets::samples {
             .shader_module = skycube_shader.get_module(),
             .color_formats = {vk::Format::eR16G16B16A16Sfloat},
             .depth_format = scene_target.depth_format(),
-            .cull_mode = vk::CullModeFlagBits::eNone,
             .samples = sponza_msaa_sample_count,
             .depth_test = true,
             .depth_write = false,
@@ -215,7 +213,6 @@ namespace lets::samples {
         PipelineDesc tonemap_pipeline_desc{
             .shader_module = tonemap_shader.get_module(),
             .color_formats = {window.get_swapchain_format()},
-            .cull_mode = vk::CullModeFlagBits::eBack,
             .set_layouts = {ctx.get_descriptor_manager().layout()},
             .push_constant_size = sizeof(SponzaSampleTonemapPushConstants),
         };
@@ -254,6 +251,7 @@ namespace lets::samples {
                 // object data
                 auto model = glm::mat4(1.0f);
                 model = glm::scale(model, glm::vec3(0.3f));
+                // model = glm::rotate(model, glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
                 SponzaSampleObjectData object_data{.model = model};
                 object_buffer.set_data(&object_data, sizeof(object_data), 0, renderer.get_frame_index());
 
@@ -270,13 +268,15 @@ namespace lets::samples {
                     mesh_pipeline.bind(renderer.cmd());
 
                     for (const auto &mesh: meshes) {
+                        const auto material = material_library.get(sponza_scene_id, mesh.get_material_index());
                         SponzaSamplePushConstants pc{
                             .frame_data = frame_buffer.address(renderer.get_frame_index()),
                             .object_data = object_buffer.address(renderer.get_frame_index()),
-                            .material = material_library.get(sponza_scene_id, mesh.get_material_index()),
+                            .material = material,
                             .sampler = sampler_index,
                         };
                         mesh_pipeline.push(renderer.cmd(), pc);
+                        renderer.cmd().setCullMode(material.double_sided ? vk::CullModeFlagBits::eNone : vk::CullModeFlagBits::eBack);
                         renderer.cmd().bindVertexBuffers(0, mesh.get_vertex_buffer().handle(), vk::DeviceSize{0});
                         renderer.cmd().bindIndexBuffer(mesh.get_index_buffer().handle(), 0, vk::IndexType::eUint32);
                         renderer.cmd().drawIndexed(mesh.get_index_count(), 1, 0, 0, 0);
@@ -284,13 +284,15 @@ namespace lets::samples {
 
                     // draw helmet
                     {
+                        const auto material = material_library.get(helmet_scene_id, helmet_mesh.get_material_index());
                         SponzaSamplePushConstants pc{
                             .frame_data = frame_buffer.address(renderer.get_frame_index()),
                             .object_data = helmet_object_buffer.address(renderer.get_frame_index()),
-                            .material = material_library.get(helmet_scene_id, helmet_mesh.get_material_index()),
+                            .material = material,
                             .sampler = sampler_index,
                         };
                         mesh_pipeline.push(renderer.cmd(), pc);
+                        renderer.cmd().setCullMode(material.double_sided ? vk::CullModeFlagBits::eNone : vk::CullModeFlagBits::eBack);
                         renderer.cmd().bindVertexBuffers(0, helmet_mesh.get_vertex_buffer().handle(), vk::DeviceSize{0});
                         renderer.cmd().bindIndexBuffer(helmet_mesh.get_index_buffer().handle(), 0, vk::IndexType::eUint32);
                         renderer.cmd().drawIndexed(helmet_mesh.get_index_count(), 1, 0, 0, 0);
@@ -314,6 +316,7 @@ namespace lets::samples {
                         .sampler = clamp_sampler_index,
                     };
                     skycube_pipeline.push(renderer.cmd(), sky_pc);
+                    renderer.cmd().setCullMode(vk::CullModeFlagBits::eNone);
                     renderer.cmd().draw(36, 1, 0, 0);
                 }
                 renderer.end_pass();
@@ -328,6 +331,7 @@ namespace lets::samples {
                         .exposure = 1.0f,
                     };
                     tonemap_pipeline.push(renderer.cmd(), tone_push);
+                    renderer.cmd().setCullMode(vk::CullModeFlagBits::eBack);
                     renderer.cmd().draw(3, 1, 0, 0);
                 }
                 renderer.end_pass();

@@ -91,6 +91,8 @@ namespace lets {
             material.occlusion_texture = texture_index(entry, scene, src.occlusion_image, false, default_images_.occlusion());
             material.emissive_texture = texture_index(entry, scene, src.emissive_image, true, default_images_.emissive());
 
+            material.double_sided = src.double_sided ? 1u : 0u;
+
             entry.materials.push_back(material);
         }
 

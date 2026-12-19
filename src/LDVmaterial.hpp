@@ -71,7 +71,7 @@ namespace lets {
         std::uint32_t normal_texture{0};
         std::uint32_t occlusion_texture{0};
         std::uint32_t emissive_texture{0};
-        std::uint32_t padding{0};
+        std::uint32_t double_sided{0};
     };
 
     static_assert(sizeof(GPUMaterial) == 80, "GPUMaterial must stay in sync with the shader");

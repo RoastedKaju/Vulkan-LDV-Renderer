@@ -28,12 +28,12 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 // TODO: find a better way instead of adding a flag for swapchain in Render Targets, also make it directly work with MSAA
 // TODO: display image onto imgui object
 // TODO: lighting
-// TODO: add the remaining attributes in GLTF loader and assign them correct formats in image, so we can start on PBR
+// TODO: fix color factor in meshes
 // TODO: fix other examples to work with current mesh setup
 
 int main() {
-    // lets::samples::sponza_sample();
-    // return EXIT_SUCCESS;
+    lets::samples::sponza_sample();
+    return EXIT_SUCCESS;
 
     std::print("1. Triangle\n"
         "2. Quad\n"

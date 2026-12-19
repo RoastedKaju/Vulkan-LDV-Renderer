@@ -47,7 +47,7 @@ struct Material
     uint normalTexture;
     uint occlusionTexture;
     uint emissiveTexture;
-    uint padding;
+    uint doubleSided;
 };
 
 struct PushConstants
@@ -107,7 +107,7 @@ float3 F_Schlick(float3 f0, float VoH)
 // screen space derivatives when the mesh has none (tangent.w == 0).
 // ---------------------------------------------------------------------------
 
-float3 getWorldNormal(VSOut input, float3 normalTexel)
+float3 getWorldNormal(VSOut input, float3 normalTexel, bool frontFacing)
 {
     float3 ng = normalize(input.normal);
     float3 t;
@@ -125,12 +125,19 @@ float3 getWorldNormal(VSOut input, float3 normalTexel)
         float det = uv_dx.x * uv_dy.y - uv_dy.x * uv_dx.y;
         if (abs(det) < 1e-12)
         {
-            return ng; // degenerate uvs, skip normal mapping
+            return frontFacing ? ng : -ng; // degenerate-uv
         }
 
         float3 t_ =(uv_dy.y * ddx(input.worldPos) - uv_dx.y * ddy(input.worldPos)) / det;
         t = normalize(t_ - ng * dot(ng, t_));
         b = cross(ng, t);
+    }
+
+    if (!frontFacing)
+    {
+        t = -t;
+        b = -b;
+        ng = -ng;
     }
 
     float3 nTS = normalTexel * 2.0 - 1.0;
@@ -140,7 +147,7 @@ float3 getWorldNormal(VSOut input, float3 normalTexel)
 
 
 [shader("fragment")]
-float4 fsMain(VSOut input) : SV_Target
+float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
 {
     Material m = pc.material;
     SamplerState smp = samplers[pc.sampler];
@@ -150,6 +157,9 @@ float4 fsMain(VSOut input) : SV_Target
     float3 normalTexel = textures[m.normalTexture].Sample(smp, input.uv).rgb;
     float ao = textures[m.occlusionTexture].Sample(smp, input.uv).r;
     float3 emissive = textures[m.emissiveTexture].Sample(smp, input.uv).rgb * m.emissiveFactor.rgb;
+
+    // Do this before discard so you don't have speckles along the edges of cut outs
+    float3 N = getWorldNormal(input, normalTexel, isFront);
 
     // alpha mask. Blend (2) is drawn as opaque until we have a blended pass.
     if (m.alphaMode == 1 && baseColor.a < m.alphaCutoff)
@@ -161,13 +171,12 @@ float4 fsMain(VSOut input) : SV_Target
     float metallic = saturate(mr.b * m.metallicFactor);
     float occlusion = lerp(1.0, ao, m.occlusionStrength);
 
-    float3 diffuseColor = baseColor.rgb * (1.0 - metallic);
+    float3 diffuseColor = baseColor.rgb *(1.0 - metallic);
     float3 f0 = lerp(float3(0.04, 0.04, 0.04), baseColor.rgb, metallic);
     float a = roughness * roughness;
     float a2 = a * a;
 
     // --- vectors ---
-    float3 N = getWorldNormal(input, normalTexel);
     float3 V = normalize(pc.frame->cameraPos.xyz - input.worldPos);
     float3 L = normalize(float3(0.4, 0.8, 0.6)); // towards the light, world space
     float3 H = normalize(V + L);
@@ -182,12 +191,12 @@ float4 fsMain(VSOut input) : SV_Target
 
     float3 F = F_Schlick(f0, VoH);
     float3 specular = F * D_GGX(NoH, a2) * V_SmithGGXCorrelated(NoV, NoL, a2);
-    float3 diffuse = (1.0 - F) * diffuseColor / PI;
-    float3 direct = (diffuse + specular) * lightRadiance * NoL;
+    float3 diffuse =(1.0 - F) * diffuseColor / PI;
+    float3 direct =(diffuse + specular) * lightRadiance * NoL;
 
     // --- ambient: placeholder until the skybox is used for image based lighting ---
     float3 ambientColor = lerp(float3(0.05, 0.045, 0.04), float3(0.15, 0.17, 0.22), N.y * 0.5 + 0.5);
-    float3 ambient = ambientColor * (diffuseColor + f0) * occlusion;
+    float3 ambient = ambientColor *(diffuseColor + f0) * occlusion;
 
     float3 color = direct + ambient + emissive;
     return float4(color, 1.0);

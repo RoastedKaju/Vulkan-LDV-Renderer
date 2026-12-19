@@ -41,7 +41,7 @@ namespace lets {
 
         // rasterization
         vk::PolygonMode polygon_mode{vk::PolygonMode::eFill};
-        vk::CullModeFlags cull_mode{vk::CullModeFlagBits::eNone};
+        // vk::CullModeFlags cull_mode{vk::CullModeFlagBits::eNone}; // added as dynamic state
         vk::FrontFace front_face{vk::FrontFace::eCounterClockwise};
         float line_width{1.0f};
         vk::SampleCountFlagBits samples{vk::SampleCountFlagBits::e1};
