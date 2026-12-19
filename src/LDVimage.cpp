@@ -353,43 +353,6 @@ namespace lets {
         depth_.destroy();
     }
 
-    void DefaultImages::create(Context *ctx) {
-        context_ = ctx;
-
-        make(white_srgb_, vk::Format::eR8G8B8A8Srgb, {255, 255, 255, 255});
-        make(black_srgb_, vk::Format::eR8G8B8A8Srgb, {0, 0, 0, 255});
-        make(white_linear_, vk::Format::eR8G8B8A8Unorm, {255, 255, 255, 255});
-        make(flat_normal_, vk::Format::eR8G8B8A8Unorm, {128, 128, 255, 255});
-    }
-
-    void DefaultImages::destroy() {
-        if (!context_) {
-            return;
-        }
-
-        release(white_srgb_);
-        release(black_srgb_);
-        release(white_linear_);
-        release(flat_normal_);
-        context_ = nullptr;
-    }
-
-    void DefaultImages::make(Entry &entry, const vk::Format format, const std::array<std::uint8_t, 4> &rgba) const {
-        const ImageDesc desc{
-            .extent = {.width = 1, .height = 1},
-            .format = format,
-            .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
-        };
-        entry.image.create(context_, desc);
-        entry.image.set_data(rgba.data(), rgba.size());
-        entry.index = context_->get_descriptor_manager().add_texture(entry.image.view());
-    }
-
-    void DefaultImages::release(Entry &entry) const {
-        context_->get_descriptor_manager().remove_texture(entry.index);
-        entry.image.destroy();
-    }
-
     ImageData load_image(const std::string &path) {
         int width = 0;
         int height = 0;

@@ -1,4 +1,4 @@
-// sponza slang
+static const float PI = 3.14159265358979323846;
 
 struct VSIn
 {
@@ -24,6 +24,7 @@ struct FrameData
     float4x4 view;
     float4x4 proj;
     float4x4 viewProj;
+    float4 cameraPos; // xyz = world space camera position
 };
 
 struct ObjectData
@@ -67,29 +68,127 @@ VSOut vsMain(VSIn input)
     VSOut output;
     float4 world_pos = mul(pc.object->model, float4(input.position, 1.0));
     output.position = mul(pc.frame->viewProj, world_pos);
+    output.worldPos = world_pos.xyz;
 
-    output.normal = mul((float3x3) pc.object->model, input.normal);
+    // fine for uniform scale, non-uniform scale would need the inverse transpose
+    float3x3 model3 =(float3x3) pc.object->model;
+    output.normal = mul(model3, input.normal);
+    output.tangent = float4(mul(model3, input.tangent.xyz), input.tangent.w);
 
     output.color = input.color;
     output.uv = input.uv;
     return output;
 }
 
+// ---------------------------------------------------------------------------
+// BRDF pieces from the glTF spec (appendix B)
+// ---------------------------------------------------------------------------
+
+float D_GGX(float NoH, float a2)
+{
+    float d = NoH * NoH *(a2 - 1.0) + 1.0;
+    return a2 /(PI * d * d);
+}
+
+float V_SmithGGXCorrelated(float NoV, float NoL, float a2)
+{
+    float gv = NoL * sqrt(NoV * NoV *(1.0 - a2) + a2);
+    float gl = NoV * sqrt(NoL * NoL *(1.0 - a2) + a2);
+    return 0.5 / max(gv + gl, 1e-5);
+}
+
+float3 F_Schlick(float3 f0, float VoH)
+{
+    return f0 +(1.0 - f0) * pow(1.0 - VoH, 5.0);
+}
+
+// ---------------------------------------------------------------------------
+// Normal mapping. Uses the tangent from the file, or builds a frame from
+// screen space derivatives when the mesh has none (tangent.w == 0).
+// ---------------------------------------------------------------------------
+
+float3 getWorldNormal(VSOut input, float3 normalTexel)
+{
+    float3 ng = normalize(input.normal);
+    float3 t;
+    float3 b;
+
+    if (dot(input.tangent.xyz, input.tangent.xyz) > 1e-8)
+    {
+        t = normalize(input.tangent.xyz - ng * dot(ng, input.tangent.xyz));
+        b = cross(ng, t) * input.tangent.w;
+    }
+    else
+    {
+        float2 uv_dx = ddx(input.uv);
+        float2 uv_dy = ddy(input.uv);
+        float det = uv_dx.x * uv_dy.y - uv_dy.x * uv_dx.y;
+        if (abs(det) < 1e-12)
+        {
+            return ng; // degenerate uvs, skip normal mapping
+        }
+
+        float3 t_ =(uv_dy.y * ddx(input.worldPos) - uv_dx.y * ddy(input.worldPos)) / det;
+        t = normalize(t_ - ng * dot(ng, t_));
+        b = cross(ng, t);
+    }
+
+    float3 nTS = normalTexel * 2.0 - 1.0;
+    nTS.xy *= pc.material.normalScale;
+    return normalize(t * nTS.x + b * nTS.y + ng * nTS.z);
+}
+
+
 [shader("fragment")]
 float4 fsMain(VSOut input) : SV_Target
 {
-    float4 texel = textures[pc.material.baseColorTexture].Sample(samplers[pc.sampler], input.uv);
+    Material m = pc.material;
+    SamplerState smp = samplers[pc.sampler];
 
-    if (texel.a < 0.5)
+    float4 baseColor = textures[m.baseColorTexture].Sample(smp, input.uv) * m.baseColorFactor * input.color;
+    float3 mr = textures[m.metallicRoughnessTexture].Sample(smp, input.uv).rgb;
+    float3 normalTexel = textures[m.normalTexture].Sample(smp, input.uv).rgb;
+    float ao = textures[m.occlusionTexture].Sample(smp, input.uv).r;
+    float3 emissive = textures[m.emissiveTexture].Sample(smp, input.uv).rgb * m.emissiveFactor.rgb;
+
+    // alpha mask. Blend (2) is drawn as opaque until we have a blended pass.
+    if (m.alphaMode == 1 && baseColor.a < m.alphaCutoff)
     {
         discard;
     }
 
-    float3 n = normalize(input.normal);
-    float3 light_dir = normalize(float3(0.4, 0.8, 0.6)); // towards the light, world space
-    float diffuse = max(dot(n, light_dir), 0.0);
-    float3 lighting = float3(0.10, 0.10, 0.20) + diffuse;
+    float roughness = clamp(mr.g * m.roughnessFactor, 0.045, 1.0);
+    float metallic = saturate(mr.b * m.metallicFactor);
+    float occlusion = lerp(1.0, ao, m.occlusionStrength);
 
-    float3 albedo = texel.rgb * input.color.rgb;
-    return float4(albedo * lighting, 1.0);
+    float3 diffuseColor = baseColor.rgb * (1.0 - metallic);
+    float3 f0 = lerp(float3(0.04, 0.04, 0.04), baseColor.rgb, metallic);
+    float a = roughness * roughness;
+    float a2 = a * a;
+
+    // --- vectors ---
+    float3 N = getWorldNormal(input, normalTexel);
+    float3 V = normalize(pc.frame->cameraPos.xyz - input.worldPos);
+    float3 L = normalize(float3(0.4, 0.8, 0.6)); // towards the light, world space
+    float3 H = normalize(V + L);
+
+    float NoL = saturate(dot(N, L));
+    float NoV = max(dot(N, V), 1e-4);
+    float NoH = saturate(dot(N, H));
+    float VoH = saturate(dot(V, H));
+
+    // --- direct light ---
+    float3 lightRadiance = float3(1.0, 0.96, 0.9) * 3.0;
+
+    float3 F = F_Schlick(f0, VoH);
+    float3 specular = F * D_GGX(NoH, a2) * V_SmithGGXCorrelated(NoV, NoL, a2);
+    float3 diffuse = (1.0 - F) * diffuseColor / PI;
+    float3 direct = (diffuse + specular) * lightRadiance * NoL;
+
+    // --- ambient: placeholder until the skybox is used for image based lighting ---
+    float3 ambientColor = lerp(float3(0.05, 0.045, 0.04), float3(0.15, 0.17, 0.22), N.y * 0.5 + 0.5);
+    float3 ambient = ambientColor * (diffuseColor + f0) * occlusion;
+
+    float3 color = direct + ambient + emissive;
+    return float4(color, 1.0);
 }

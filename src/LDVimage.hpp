@@ -152,47 +152,6 @@ namespace lets {
     };
 
     // ==========================================
-    // DEFAULT IMAGE FALLBACKS
-    // ==========================================
-
-    /**
-     *   slot                  value             format
-     *   base color            white             sRGB
-     *   emissive              black             sRGB
-     *   metallic-roughness    white             UNORM
-     *   occlusion             white             UNORM
-     *   normal                flat (128,128,255) UNORM
-     */
-    class DefaultImages {
-    public:
-        void create(Context *ctx);
-
-        void destroy();
-
-        [[nodiscard]] std::uint32_t base_color() const { return white_srgb_.index; }
-        [[nodiscard]] std::uint32_t emissive() const { return black_srgb_.index; }
-        [[nodiscard]] std::uint32_t metallic_roughness() const { return white_linear_.index; }
-        [[nodiscard]] std::uint32_t occlusion() const { return white_linear_.index; }
-        [[nodiscard]] std::uint32_t normal() const { return flat_normal_.index; }
-
-    private:
-        struct Entry {
-            Image image;
-            std::uint32_t index{0};
-        };
-
-        void make(Entry &entry, vk::Format format, const std::array<std::uint8_t, 4> &rgba) const;
-
-        void release(Entry &entry) const;
-
-        Context *context_{nullptr};
-        Entry white_srgb_; // base color
-        Entry black_srgb_; // emissive
-        Entry white_linear_; // metallic-roughness, occlusion
-        Entry flat_normal_; // normal
-    };
-
-    // ==========================================
     // IMAGE LOADER
     // ==========================================
 

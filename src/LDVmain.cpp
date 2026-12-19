@@ -29,8 +29,6 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 // TODO: display image onto imgui object
 // TODO: lighting
 // TODO: add the remaining attributes in GLTF loader and assign them correct formats in image, so we can start on PBR
-// TODO: handle empty textures by creating base colors, also handle color factors in loaded meshes
-// TODO: promote material library to be global not just dependent on a single scene
 // TODO: fix other examples to work with current mesh setup
 
 int main() {
