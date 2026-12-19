@@ -80,8 +80,8 @@ namespace lets::samples {
             .far_plane = 1000.0f,
         };
         camera.create(&window, camera_desc);
-        camera.set_position(glm::vec3(0.0f, 3.5f, 0.0f));
-        camera.look_at(glm::vec3(1.0f, 3.5f, 0.0f));
+        camera.set_position(glm::vec3(-15.0f, 45.5f, 0.0f));
+        camera.look_at(glm::vec3(25.0f, 45.5f, 0.0f));
 
         // samplers
         Sampler linear_repeat{};
