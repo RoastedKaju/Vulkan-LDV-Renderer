@@ -24,6 +24,7 @@ namespace lets::samples {
         glm::mat4 proj;
         glm::mat4 view_proj;
         glm::vec4 camera_pos;
+        glm::vec4 ibl_params; // x = prefiltered max lod, y = IBL intensity
     };
 
     struct SponzaSampleObjectData {
@@ -176,7 +177,7 @@ namespace lets::samples {
             .samples = sponza_msaa_sample_count,
             .depth_test = true,
             .depth_write = true,
-            .set_layouts = {ctx.get_descriptor_manager().layout()},
+            .set_layouts = {ctx.get_descriptor_manager().layout(), skybox.get_ibl().layout()},
             .push_constant_size = sizeof(SponzaSamplePushConstants),
         };
         mesh_pipeline.create(&ctx, mesh_pipeline_desc);
@@ -246,6 +247,7 @@ namespace lets::samples {
                 frame.proj = camera.proj_matrix(aspect);
                 frame.view_proj = frame.proj * frame.view;
                 frame.camera_pos = glm::vec4(camera.position(), 1.0f);
+                frame.ibl_params = glm::vec4(skybox.get_ibl().prefilter_max_lod(), 1.0f, 0.0f, 0.0f);
                 frame_buffer.set_data(&frame, sizeof(frame), 0, renderer.get_frame_index());
 
                 // object data
@@ -266,6 +268,7 @@ namespace lets::samples {
                 {
                     // draw sponza
                     mesh_pipeline.bind(renderer.cmd());
+                    renderer.cmd().bindDescriptorSets(vk::PipelineBindPoint::eGraphics, mesh_pipeline.get_layout(), 1, skybox.get_ibl().set(), {});
 
                     for (const auto &mesh: meshes) {
                         const auto material = material_library.get(sponza_scene_id, mesh.get_material_index());

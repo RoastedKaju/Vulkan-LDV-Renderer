@@ -28,7 +28,6 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 // TODO: find a better way instead of adding a flag for swapchain in Render Targets, also make it directly work with MSAA
 // TODO: display image onto imgui object
 // TODO: lighting
-// TODO: fix other examples to work with current mesh setup
 
 int main() {
     // lets::samples::sponza_sample();

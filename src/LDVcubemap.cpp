@@ -6,42 +6,9 @@
 #include <filesystem>
 
 #include "LDVcontext.hpp"
+#include "LDVcommon.hpp"
 
 namespace lets {
-    namespace {
-        namespace {
-            // Covers all 6 faces (single mip)
-            void cube_barrier(const vk::CommandBuffer cmd, const vk::Image image,
-                              const vk::ImageLayout old_layout, const vk::ImageLayout new_layout,
-                              const vk::PipelineStageFlags2 src_stage, const vk::AccessFlags2 src_access,
-                              const vk::PipelineStageFlags2 dst_stage, const vk::AccessFlags2 dst_access) {
-                const vk::ImageMemoryBarrier2 barrier{
-                    .srcStageMask = src_stage,
-                    .srcAccessMask = src_access,
-                    .dstStageMask = dst_stage,
-                    .dstAccessMask = dst_access,
-                    .oldLayout = old_layout,
-                    .newLayout = new_layout,
-                    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                    .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                    .image = image,
-                    .subresourceRange = {
-                        .aspectMask = vk::ImageAspectFlagBits::eColor,
-                        .baseMipLevel = 0,
-                        .levelCount = 1,
-                        .baseArrayLayer = 0,
-                        .layerCount = 6,
-                    },
-                };
-                const vk::DependencyInfo dependency{
-                    .imageMemoryBarrierCount = 1,
-                    .pImageMemoryBarriers = &barrier,
-                };
-                cmd.pipelineBarrier2(dependency);
-            }
-        }
-    }
-
     HDRIData load_High_dynamic_range_image(const std::string &path) {
         if (!std::filesystem::exists(path)) {
             throw std::runtime_error("HDRI not found: " + path);
@@ -76,7 +43,7 @@ namespace lets {
         return data;
     }
 
-    Image create_cubemap_from_hdri(Context *ctx, const HDRIData &hdri, std::uint32_t face_size, vk::ShaderModule shader) {
+    Image create_cubemap_from_hdri(Context *ctx, const HDRIData &hdri, std::uint32_t face_size, vk::ShaderModule shader, const std::uint32_t mip_count) {
         const auto device = ctx->get_device();
 
         // source panorama
@@ -95,6 +62,7 @@ namespace lets {
             .extent = {.width = face_size, .height = face_size},
             .format = vk::Format::eR16G16B16A16Sfloat,
             .usage = vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled,
+            .mip_levels = mip_count,
             .array_layers = 6,
             .flags = vk::ImageCreateFlagBits::eCubeCompatible,
             .view_type = vk::ImageViewType::eCube,
@@ -210,10 +178,14 @@ namespace lets {
         const vk::Pipeline pipeline = device.createComputePipeline(nullptr, pipeline_info).value;
 
         ctx->submit_immediate_cmd([&](const vk::CommandBuffer cmd) {
-            cube_barrier(cmd, cubemap.handle(),
-                         vk::ImageLayout::eUndefined, vk::ImageLayout::eGeneral,
-                         vk::PipelineStageFlagBits2::eNone, vk::AccessFlagBits2::eNone,
-                         vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderStorageWrite);
+            using Stage = vk::PipelineStageFlagBits2;
+            using Access = vk::AccessFlagBits2;
+
+            // mip 0: undefined -> general for the compute write
+            barrier_image_range(cmd, cubemap.handle(), 0, 1, 6,
+                                vk::ImageLayout::eUndefined, vk::ImageLayout::eGeneral,
+                                Stage::eNone, Access::eNone,
+                                Stage::eComputeShader, Access::eShaderStorageWrite);
 
             cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline);
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline_layout, 0, set, {});
@@ -221,10 +193,61 @@ namespace lets {
             const std::uint32_t groups = (face_size + 7) / 8; // local_size is 8x8
             cmd.dispatch(groups, groups, 6);
 
-            cube_barrier(cmd, cubemap.handle(),
-                         vk::ImageLayout::eGeneral, vk::ImageLayout::eShaderReadOnlyOptimal,
-                         vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderStorageWrite,
-                         vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eShaderRead);
+            if (mip_count <= 1) {
+                barrier_image_range(cmd, cubemap.handle(), 0, 1, 6,
+                                    vk::ImageLayout::eGeneral, vk::ImageLayout::eShaderReadOnlyOptimal,
+                                    Stage::eComputeShader, Access::eShaderStorageWrite,
+                                    Stage::eAllCommands, Access::eShaderRead);
+                return;
+            }
+
+            // mip 0 becomes the blit source, the rest are blit destinations
+            barrier_image_range(cmd, cubemap.handle(), 0, 1, 6,
+                                vk::ImageLayout::eGeneral, vk::ImageLayout::eTransferSrcOptimal,
+                                Stage::eComputeShader, Access::eShaderStorageWrite,
+                                Stage::eAllTransfer, Access::eTransferRead);
+            barrier_image_range(cmd, cubemap.handle(), 1, mip_count - 1, 6,
+                                vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal,
+                                Stage::eNone, Access::eNone,
+                                Stage::eAllTransfer, Access::eTransferWrite);
+
+            auto size = static_cast<std::int32_t>(face_size);
+
+            for (std::uint32_t level = 1; level < mip_count; ++level) {
+                const std::int32_t next = std::max(size / 2, 1);
+
+                // all 6 faces in one blit
+                vk::ImageBlit2 blit{
+                    .srcSubresource = {.aspectMask = vk::ImageAspectFlagBits::eColor, .mipLevel = level - 1, .baseArrayLayer = 0, .layerCount = 6},
+                    .dstSubresource = {.aspectMask = vk::ImageAspectFlagBits::eColor, .mipLevel = level, .baseArrayLayer = 0, .layerCount = 6},
+                };
+                blit.srcOffsets[1] = vk::Offset3D{.x = size, .y = size, .z = 1};
+                blit.dstOffsets[1] = vk::Offset3D{.x = next, .y = next, .z = 1};
+
+                const vk::BlitImageInfo2 blit_info{
+                    .srcImage = cubemap.handle(),
+                    .srcImageLayout = vk::ImageLayout::eTransferSrcOptimal,
+                    .dstImage = cubemap.handle(),
+                    .dstImageLayout = vk::ImageLayout::eTransferDstOptimal,
+                    .regionCount = 1,
+                    .pRegions = &blit,
+                    .filter = vk::Filter::eLinear,
+                };
+                cmd.blitImage2(blit_info);
+
+                // this level is the source of the next one
+                barrier_image_range(cmd, cubemap.handle(), level, 1, 6,
+                                    vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eTransferSrcOptimal,
+                                    Stage::eAllTransfer, Access::eTransferWrite,
+                                    Stage::eAllTransfer, Access::eTransferRead);
+                size = next;
+            }
+
+            // every level: transfer src -> shader read
+            barrier_image_range(cmd, cubemap.handle(), 0, mip_count, 6,
+                                vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
+                                Stage::eAllTransfer, Access::eTransferRead,
+                                Stage::eAllCommands, Access::eShaderRead);
         });
         cubemap.set_layout(vk::ImageLayout::eShaderReadOnlyOptimal);
 

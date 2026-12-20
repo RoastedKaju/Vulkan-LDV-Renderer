@@ -46,4 +46,40 @@ namespace lets {
 
         cmd.pipelineBarrier2(dependency);
     }
+
+    inline void barrier_image_range(const vk::CommandBuffer cmd,
+                                    const vk::Image image,
+                                    const std::uint32_t base_mip,
+                                    const std::uint32_t mip_count,
+                                    const std::uint32_t layer_count,
+                                    const vk::ImageLayout old_layout,
+                                    const vk::ImageLayout new_layout,
+                                    const vk::PipelineStageFlags2 src_stage,
+                                    const vk::AccessFlags2 src_access,
+                                    const vk::PipelineStageFlags2 dst_stage,
+                                    const vk::AccessFlags2 dst_access) {
+        const vk::ImageMemoryBarrier2 barrier{
+            .srcStageMask = src_stage,
+            .srcAccessMask = src_access,
+            .dstStageMask = dst_stage,
+            .dstAccessMask = dst_access,
+            .oldLayout = old_layout,
+            .newLayout = new_layout,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image,
+            .subresourceRange = {
+                .aspectMask = vk::ImageAspectFlagBits::eColor,
+                .baseMipLevel = base_mip,
+                .levelCount = mip_count,
+                .baseArrayLayer = 0,
+                .layerCount = layer_count,
+            },
+        };
+        const vk::DependencyInfo dependency{
+            .imageMemoryBarrierCount = 1,
+            .pImageMemoryBarriers = &barrier,
+        };
+        cmd.pipelineBarrier2(dependency);
+    }
 }

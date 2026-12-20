@@ -105,6 +105,8 @@ target_sources(${PROJECT_NAME} PRIVATE
         "src/LDVskybox.hpp"
         "src/LDVmaterial.cpp"
         "src/LDVmaterial.hpp"
+        "src/LDVibl.cpp"
+        "src/LDVibl.hpp"
 
         "src/samples/LDVtriangle.hpp"
         "src/samples/LDVquad.hpp"
@@ -179,3 +181,6 @@ add_slang_shader(${PROJECT_NAME} "sponza.slang" "sponza.spv")
 add_slang_shader(${PROJECT_NAME} "cube_compute.slang" "cube_compute.spv" -entry csMain -stage compute)
 add_slang_shader(${PROJECT_NAME} "skybox.slang" "skybox.spv")
 add_slang_shader(${PROJECT_NAME} "skycube.slang" "skycube.spv")
+add_slang_shader(${PROJECT_NAME} "ibl_irradiance.slang" "ibl_irradiance.spv" -entry csMain -stage compute)
+add_slang_shader(${PROJECT_NAME} "ibl_prefilter.slang" "ibl_prefilter.spv" -entry csMain -stage compute)
+add_slang_shader(${PROJECT_NAME} "ibl_brdf.slang" "ibl_brdf.spv" -entry csMain -stage compute)

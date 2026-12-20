@@ -22,5 +22,5 @@ namespace lets {
      * Converts an equirectangular HDRI into a cubemap with a compute shader.
      * Blocks until the GPU is done. The caller owns the returned image.
      */
-    [[nodiscard]] Image create_cubemap_from_hdri(Context *ctx, const HDRIData &hdri, std::uint32_t face_size, vk::ShaderModule shader);
+    [[nodiscard]] Image create_cubemap_from_hdri(Context *ctx, const HDRIData &hdri, std::uint32_t face_size, vk::ShaderModule shader, std::uint32_t mip_count);
 }

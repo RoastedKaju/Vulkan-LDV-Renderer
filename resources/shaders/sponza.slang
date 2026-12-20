@@ -25,6 +25,7 @@ struct FrameData
     float4x4 proj;
     float4x4 viewProj;
     float4 cameraPos; // xyz = world space camera position
+    float4 iblParams;
 };
 
 struct ObjectData
@@ -61,6 +62,10 @@ struct PushConstants
 
 [[vk::binding(0, 0)]] Texture2D textures[];
 [[vk::binding(1, 0)]] SamplerState samplers[];
+
+[[vk::binding(0, 1)]] SamplerCube irradianceMap;
+[[vk::binding(1, 1)]] SamplerCube prefilteredMap;
+[[vk::binding(2, 1)]] Sampler2D brdfLut;
 
 [shader("vertex")]
 VSOut vsMain(VSIn input)
@@ -194,10 +199,16 @@ float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
     float3 diffuse =(1.0 - F) * diffuseColor / PI;
     float3 direct =(diffuse + specular) * lightRadiance * NoL;
 
-    // --- ambient: placeholder until the skybox is used for image based lighting ---
-    float3 ambientColor = lerp(float3(0.05, 0.045, 0.04), float3(0.15, 0.17, 0.22), N.y * 0.5 + 0.5);
-    float3 ambient = ambientColor *(diffuseColor + f0) * occlusion;
+    // --- IBL ---
+    float3 R = reflect(-V, N);
+    float2 ab = brdfLut.Sample(float2(NoV, roughness)).rg;
+    float3 specAlbedo = f0 * ab.x + ab.y;
 
-    float3 color = direct + ambient + emissive;
+    float3 irradiance = irradianceMap.Sample(N).rgb;
+    float3 prefiltered = prefilteredMap.SampleLevel(R, roughness * pc.frame->iblParams.x).rgb;
+
+    float3 indirect = (irradiance * diffuseColor * (1.0 - specAlbedo) + prefiltered * specAlbedo) * occlusion * pc.frame->iblParams.y;
+
+    float3 color = direct + indirect + emissive;
     return float4(color, 1.0);
 }

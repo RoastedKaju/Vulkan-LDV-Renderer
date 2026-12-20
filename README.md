@@ -88,7 +88,7 @@ LDV is designed to be very easy to use and mimic Open GL 4.6 in general, here is
 - Open the root directory with CLion, and configure CMake file, CMake file compiles the shaders on post build command.
 - Build and Run the program, using the number keys to load a sample.
 
-## Buit Using
+## Built Using
 
 - Vulkan HPP
 - Vulkan Profiles
