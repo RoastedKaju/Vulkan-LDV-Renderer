@@ -276,6 +276,11 @@ namespace lets {
         for (Image &image: active_target_->colors()) {
             transition(image, vk::ImageLayout::eShaderReadOnlyOptimal);
         }
+
+        if (active_target_->samples_depth()) {
+            transition(active_target_->depth(), vk::ImageLayout::eShaderReadOnlyOptimal);
+        }
+
         active_target_ = nullptr;
     }
 

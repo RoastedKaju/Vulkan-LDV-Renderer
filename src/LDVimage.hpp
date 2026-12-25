@@ -113,6 +113,7 @@ namespace lets {
         vk::Format depth_format{vk::Format::eUndefined}; // eUndefined = no depth
         vk::Extent2D extent{}; // {0, 0} = follow the swapchain size
         vk::SampleCountFlagBits samples{vk::SampleCountFlagBits::e1};
+        bool sampled_depth{false};
     };
 
     class RenderTarget {
@@ -136,6 +137,8 @@ namespace lets {
         [[nodiscard]] std::uint32_t color_index(const std::size_t index) const { return color_indices_[index]; }
         [[nodiscard]] Image &depth() { return depth_; }
         [[nodiscard]] vk::SampleCountFlagBits samples() const { return desc_.samples; }
+        [[nodiscard]] bool samples_depth() const { return desc_.sampled_depth; }
+        [[nodiscard]] std::uint32_t depth_index() const { return depth_index_; }
 
     private:
         void create_images(vk::Extent2D extent);
@@ -149,6 +152,7 @@ namespace lets {
         std::vector<Image> msaa_colors_; // multisampled rendering attachments
         std::vector<std::uint32_t> color_indices_;
         Image depth_{};
+        std::uint32_t depth_index_{0};
     };
 
     // ==========================================

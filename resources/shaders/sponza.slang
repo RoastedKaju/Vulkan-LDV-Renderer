@@ -28,6 +28,8 @@ struct FrameData
     float4 iblParams;
     float4 sunDirection;
     float4 sunColor;
+    float4x4 lightViewProj;
+    uint4 shadowInfo;
 };
 
 struct ObjectData
@@ -64,10 +66,12 @@ struct PushConstants
 
 [[vk::binding(0, 0)]] Texture2D textures[];
 [[vk::binding(1, 0)]] SamplerState samplers[];
+[[vk::binding(1, 0)]] SamplerComparisonState comparisonSamplers[];
 
 [[vk::binding(0, 1)]] SamplerCube irradianceMap;
 [[vk::binding(1, 1)]] SamplerCube prefilteredMap;
 [[vk::binding(2, 1)]] Sampler2D brdfLut;
+
 
 [shader("vertex")]
 VSOut vsMain(VSIn input)
@@ -152,6 +156,20 @@ float3 getWorldNormal(VSOut input, float3 normalTexel, bool frontFacing)
     return normalize(t * nTS.x + b * nTS.y + ng * nTS.z);
 }
 
+float getShadow(float3 worldPos)
+{
+    float4 clip = mul(pc.frame->lightViewProj, float4(worldPos, 1.0));
+    float3 ndc = clip.xyz / clip.w;
+    if (ndc.z <= 0.0 || ndc.z >= 1.0)
+    {
+        return 1.0;
+    }
+
+    // y is flipped because of your negative viewport
+    float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    return textures[pc.frame->shadowInfo.x].SampleCmpLevelZero(comparisonSamplers[pc.frame->shadowInfo.y], uv, ndc.z);
+}
+
 
 [shader("fragment")]
 float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
@@ -213,6 +231,8 @@ float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
     float3 indirect =
     (irradiance * diffuseColor *(1.0 - specAlbedo) + prefiltered * specAlbedo) * occlusion * pc.frame->iblParams.y;
 
-    float3 color = direct + indirect + emissive;
+    float shadow = getShadow(input.worldPos);
+
+    float3 color = direct * shadow + indirect + emissive;
     return float4(color, 1.0);
 }

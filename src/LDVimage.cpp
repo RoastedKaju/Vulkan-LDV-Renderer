@@ -262,6 +262,10 @@ namespace lets {
             color_indices_.push_back(table.reserve_texture());
         }
 
+        if (desc.sampled_depth) {
+            depth_index_ = table.reserve_texture();
+        }
+
         if (!follows_swapchain()) {
             resize(desc.extent); // fixed size, create right away
         }
@@ -271,6 +275,11 @@ namespace lets {
         destroy_images();
 
         auto &table = context_->get_descriptor_manager();
+
+        if (desc_.sampled_depth) {
+            table.remove_texture(depth_index_);
+        }
+
         for (const std::uint32_t index: color_indices_) {
             table.remove_texture(index);
         }
@@ -329,14 +338,23 @@ namespace lets {
         }
 
         if (has_depth()) {
-            const ImageDesc depth_desc{
+            ImageDesc depth_desc{
                 .extent = extent,
                 .format = desc_.depth_format,
                 .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
                 .aspect = vk::ImageAspectFlagBits::eDepth,
                 .samples = desc_.samples,
             };
+
+            if (desc_.sampled_depth) {
+                depth_desc.usage |= vk::ImageUsageFlagBits::eSampled;
+            }
+
             depth_.create(context_, depth_desc);
+
+            if (desc_.sampled_depth) {
+                table.update_texture(depth_index_, depth_.view());
+            }
         }
     }
 

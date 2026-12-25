@@ -27,6 +27,8 @@ namespace lets::samples {
         glm::vec4 ibl_params; // x = prefiltered max lod, y = IBL intensity
         glm::vec4 sun_direction;
         glm::vec4 sun_color;
+        glm::mat4 light_view_proj;
+        glm::uvec4 shadow_info; // x = depth texture, y = sampler
     };
 
     struct SponzaSampleObjectData {
@@ -56,6 +58,11 @@ namespace lets::samples {
         std::uint32_t texture;
         std::uint32_t sampler;
         float exposure;
+    };
+
+    struct ShadowPush {
+        glm::mat4 light_view_proj;
+        glm::mat4 model;
     };
 
     constexpr auto sponza_msaa_sample_count{vk::SampleCountFlagBits::e4};
@@ -94,6 +101,18 @@ namespace lets::samples {
         Sampler linear_clamp{}; // for full screen passes
         linear_clamp.create(&ctx, {.address_mode = vk::SamplerAddressMode::eClampToEdge});
         const std::uint32_t clamp_sampler_index = ctx.get_descriptor_manager().add_sampler(linear_clamp.handle());
+
+        Sampler shadow_sampler{};
+        SamplerDesc shadow_sampler_desc{
+            .mipmap_mode = vk::SamplerMipmapMode::eNearest,
+            .address_mode = vk::SamplerAddressMode::eClampToBorder,
+            .max_lod = 0.0f,
+            .compare_enable = true,
+            .compare_op = vk::CompareOp::eGreaterOrEqual, // reverse-Z
+            .border_color = vk::BorderColor::eFloatOpaqueBlack, // outside the map = lit
+        };
+        shadow_sampler.create(&ctx, shadow_sampler_desc);
+        const std::uint32_t shadow_sampler_index = ctx.get_descriptor_manager().add_sampler(shadow_sampler.handle());
 
         // shaders
         Shader mesh_shader{};
@@ -184,6 +203,33 @@ namespace lets::samples {
         };
         mesh_pipeline.create(&ctx, mesh_pipeline_desc);
 
+        // shadow pipeline
+        Shader shadow_shader{};
+        shadow_shader.create(&ctx, "shaders/shadow.spv");
+
+        RenderTarget shadow_target{};
+        RenderTargetDesc shadow_target_desc{
+            .depth_format = vk::Format::eD32Sfloat,
+            .extent = {.width = 2048, .height = 2048},
+            .sampled_depth = true
+        };
+        shadow_target.create(&ctx, shadow_target_desc);
+
+        Pipeline shadow_pipeline{};
+        PipelineDesc shadow_pipeline_desc{
+            .shader_module = shadow_shader.get_module(),
+            .fragment_entry = nullptr,
+            .vertex_bindings = Vertex::bindings(),
+            .vertex_attributes = {Vertex::attributes()[0]},
+            .depth_format = vk::Format::eD32Sfloat,
+            .depth_test = true,
+            .depth_write = true,
+            .depth_bias_constant = -1.0f, // negative because of reverse-Z
+            .depth_bias_slope = -2.0f,
+            .push_constant_size = sizeof(ShadowPush),
+        };
+        shadow_pipeline.create(&ctx, shadow_pipeline_desc);
+
         // Pipeline skybox_pipeline{};
         // PipelineDesc skybox_pipeline_desc{
         //     .shader_module = skybox_shader.get_module(),
@@ -197,7 +243,6 @@ namespace lets::samples {
         //     .push_constant_size = sizeof(SponzaSampleSkyboxPushConstants),
         // };
         // skybox_pipeline.create(&ctx, skybox_pipeline_desc);
-
 
         Pipeline skycube_pipeline{};
         PipelineDesc skycube_pipeline_desc{
@@ -249,9 +294,22 @@ namespace lets::samples {
                 frame.proj = camera.proj_matrix(aspect);
                 frame.view_proj = frame.proj * frame.view;
                 frame.camera_pos = glm::vec4(camera.position(), 1.0f);
-                frame.ibl_params = glm::vec4(skybox.get_ibl().prefilter_max_lod(), 1.0f, 0.0f, 0.0f);
+                frame.ibl_params = glm::vec4(lets::IBLEnvironment::prefilter_max_lod(), 0.3f, 0.0f, 0.0f);
                 frame.sun_direction = glm::vec4(glm::normalize(glm::vec3(0.2f, 1.0f, 0.15f)), 0.0f);
                 frame.sun_color = glm::vec4(1.0f, 0.95f, 0.85f, 5.0f);
+
+                // shadow data
+                const auto sun_dir = glm::vec3(frame.sun_direction);
+                constexpr glm::vec3 center(0.0f, 150.0f, 0.0f);
+                constexpr float radius = 600.0f; // tune to your scene
+                const glm::mat4 light_view = glm::lookAt(center + sun_dir * 1000.0f, center, glm::vec3(0.0f, 0.0f, 1.0f));
+                const glm::mat4 light_proj = glm::orthoRH_ZO(-radius, radius, -radius, radius, 2000.0f, 0.1f); // reverse-Z
+                const glm::mat4 light_view_proj = light_proj * light_view;
+
+                // assign shadow data to frame push constants
+                frame.light_view_proj = light_view_proj;
+                frame.shadow_info = glm::uvec4(shadow_target.depth_index(), shadow_sampler_index, 0, 0);
+
                 frame_buffer.set_data(&frame, sizeof(frame), 0, renderer.get_frame_index());
 
                 // object data
@@ -266,6 +324,26 @@ namespace lets::samples {
                 helmet_model = glm::rotate(helmet_model, glm::radians(90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
                 SponzaSampleObjectData helmet_obj{.model = helmet_model};
                 helmet_object_buffer.set_data(&helmet_obj, sizeof(helmet_obj), 0, renderer.get_frame_index());
+
+                // shadow pass
+                renderer.begin_pass(shadow_target, {.store_depth = true});
+                {
+                    shadow_pipeline.bind(renderer.cmd());
+                    renderer.cmd().setCullMode(vk::CullModeFlagBits::eNone);
+
+                    const auto draw_shadow = [&](const auto &mesh, const glm::mat4 &world) {
+                        shadow_pipeline.push(renderer.cmd(), ShadowPush{.light_view_proj = light_view_proj, .model = world});
+                        renderer.cmd().bindVertexBuffers(0, mesh.get_vertex_buffer().handle(), vk::DeviceSize{0});
+                        renderer.cmd().bindIndexBuffer(mesh.get_index_buffer().handle(), 0, vk::IndexType::eUint32);
+                        renderer.cmd().drawIndexed(mesh.get_index_count(), 1, 0, 0, 0);
+                    };
+
+                    for (const auto &mesh: meshes) {
+                        draw_shadow(mesh, model);
+                    }
+                    draw_shadow(helmet_mesh, helmet_model);
+                }
+                renderer.end_pass();
 
                 // draw scene
                 renderer.begin_pass(scene_target);
@@ -354,8 +432,10 @@ namespace lets::samples {
         // skybox_pipeline.destroy();
         skycube_pipeline.destroy();
         mesh_pipeline.destroy();
+        shadow_pipeline.destroy();
         back_buffer.destroy();
         scene_target.destroy();
+        shadow_target.destroy();
         object_buffer.destroy();
         helmet_object_buffer.destroy();
         frame_buffer.destroy();
@@ -368,8 +448,10 @@ namespace lets::samples {
         // skybox_shader.destroy();
         skycube_shader.destroy();
         mesh_shader.destroy();
+        shadow_shader.destroy();
         linear_clamp.destroy();
         linear_repeat.destroy();
+        shadow_sampler.destroy();
         material_library.destroy();
         renderer.destroy();
         window.destroy();

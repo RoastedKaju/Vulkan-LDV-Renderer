@@ -31,6 +31,7 @@ provides access to the bindless array of textures and samplers.
 | Quad     | Vertex attribute fed quad    | <img src="docs/quad.jpg" width="200">      |
 | Depth    | Reverse Z depth buffering    | <img src="docs/depth.jpg" width="200">     |
 | MSAA     | MSAA x4 with tonemapping     | <img src="docs/offscreen.jpg" width="200"> |
+| Sponza   | PBR, IBL with shadow mapping | <img src="docs/sponza.jpg" width="200">    |
 
 ## Code Example
 
