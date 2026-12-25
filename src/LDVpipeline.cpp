@@ -130,6 +130,9 @@ namespace lets {
             .polygonMode = desc.polygon_mode,
             // .cullMode = desc.cull_mode,
             .frontFace = desc.front_face,
+            .depthBiasEnable = desc.depth_bias_constant != 0.0f || desc.depth_bias_slope != 0.0f,
+            .depthBiasConstantFactor = desc.depth_bias_constant,
+            .depthBiasSlopeFactor = desc.depth_bias_slope,
             .lineWidth = desc.line_width,
         };
 
@@ -169,7 +172,8 @@ namespace lets {
 
         const vk::GraphicsPipelineCreateInfo info{
             .pNext = &rendering,
-            .stageCount = static_cast<std::uint32_t>(stages.size()),
+            // .stageCount = static_cast<std::uint32_t>(stages.size()),
+            .stageCount = desc.fragment_entry ? 2u : 1u,
             .pStages = stages.data(),
             .pVertexInputState = &vertex_input,
             .pInputAssemblyState = &input_assembly,

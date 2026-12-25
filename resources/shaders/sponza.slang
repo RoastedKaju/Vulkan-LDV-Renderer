@@ -26,6 +26,8 @@ struct FrameData
     float4x4 viewProj;
     float4 cameraPos; // xyz = world space camera position
     float4 iblParams;
+    float4 sunDirection;
+    float4 sunColor;
 };
 
 struct ObjectData
@@ -157,7 +159,8 @@ float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
     Material m = pc.material;
     SamplerState smp = samplers[pc.sampler];
 
-    float4 baseColor = textures[m.baseColorTexture].Sample(smp, input.uv) * m.baseColorFactor * input.color;
+    float4 baseColor = textures[m.baseColorTexture].Sample(smp,
+        input.uv) * m.baseColorFactor * input.color;
     float3 mr = textures[m.metallicRoughnessTexture].Sample(smp, input.uv).rgb;
     float3 normalTexel = textures[m.normalTexture].Sample(smp, input.uv).rgb;
     float ao = textures[m.occlusionTexture].Sample(smp, input.uv).r;
@@ -183,7 +186,7 @@ float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
 
     // --- vectors ---
     float3 V = normalize(pc.frame->cameraPos.xyz - input.worldPos);
-    float3 L = normalize(float3(0.4, 0.8, 0.6)); // towards the light, world space
+    float3 L = pc.frame->sunDirection.xyz;
     float3 H = normalize(V + L);
 
     float NoL = saturate(dot(N, L));
@@ -192,7 +195,7 @@ float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
     float VoH = saturate(dot(V, H));
 
     // --- direct light ---
-    float3 lightRadiance = float3(1.0, 0.96, 0.9) * 3.0;
+    float3 lightRadiance = pc.frame->sunColor.rgb * pc.frame->sunColor.w;
 
     float3 F = F_Schlick(f0, VoH);
     float3 specular = F * D_GGX(NoH, a2) * V_SmithGGXCorrelated(NoV, NoL, a2);
@@ -207,7 +210,8 @@ float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
     float3 irradiance = irradianceMap.Sample(N).rgb;
     float3 prefiltered = prefilteredMap.SampleLevel(R, roughness * pc.frame->iblParams.x).rgb;
 
-    float3 indirect = (irradiance * diffuseColor * (1.0 - specAlbedo) + prefiltered * specAlbedo) * occlusion * pc.frame->iblParams.y;
+    float3 indirect =
+    (irradiance * diffuseColor *(1.0 - specAlbedo) + prefiltered * specAlbedo) * occlusion * pc.frame->iblParams.y;
 
     float3 color = direct + indirect + emissive;
     return float4(color, 1.0);

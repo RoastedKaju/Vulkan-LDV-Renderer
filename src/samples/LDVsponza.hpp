@@ -25,6 +25,8 @@ namespace lets::samples {
         glm::mat4 view_proj;
         glm::vec4 camera_pos;
         glm::vec4 ibl_params; // x = prefiltered max lod, y = IBL intensity
+        glm::vec4 sun_direction;
+        glm::vec4 sun_color;
     };
 
     struct SponzaSampleObjectData {
@@ -248,6 +250,8 @@ namespace lets::samples {
                 frame.view_proj = frame.proj * frame.view;
                 frame.camera_pos = glm::vec4(camera.position(), 1.0f);
                 frame.ibl_params = glm::vec4(skybox.get_ibl().prefilter_max_lod(), 1.0f, 0.0f, 0.0f);
+                frame.sun_direction = glm::vec4(glm::normalize(glm::vec3(0.2f, 1.0f, 0.15f)), 0.0f);
+                frame.sun_color = glm::vec4(1.0f, 0.95f, 0.85f, 5.0f);
                 frame_buffer.set_data(&frame, sizeof(frame), 0, renderer.get_frame_index());
 
                 // object data

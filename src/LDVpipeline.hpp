@@ -51,6 +51,9 @@ namespace lets {
         bool depth_write{false};
         vk::CompareOp depth_compare{vk::CompareOp::eGreater};
 
+        float depth_bias_constant{0.0f};
+        float depth_bias_slope{0.0f};
+
         // color blend, applied to every color attachment
         BlendMode blend{BlendMode::None};
 

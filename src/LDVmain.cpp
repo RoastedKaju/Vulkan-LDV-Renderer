@@ -30,8 +30,8 @@ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 // TODO: lighting
 
 int main() {
-    // lets::samples::sponza_sample();
-    // return EXIT_SUCCESS;
+    lets::samples::sponza_sample();
+    return EXIT_SUCCESS;
 
     std::print("1. Triangle\n"
         "2. Quad\n"

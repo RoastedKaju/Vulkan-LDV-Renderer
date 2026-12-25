@@ -102,7 +102,7 @@ namespace lets {
                       0, 1,
                       vk::ImageLayout::eUndefined,
                       vk::ImageLayout::eColorAttachmentOptimal,
-                      vk::PipelineStageFlagBits2::eNone,
+                      vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                       vk::AccessFlagBits2::eNone,
                       vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                       vk::AccessFlagBits2::eColorAttachmentWrite);
@@ -282,7 +282,7 @@ namespace lets {
     void Renderer::transition(Image &image, const vk::ImageLayout new_layout) const {
         const auto old_layout = image.layout();
 
-        if (old_layout == new_layout) {
+        if (old_layout == new_layout && new_layout == vk::ImageLayout::eShaderReadOnlyOptimal) {
             return;
         }
 
