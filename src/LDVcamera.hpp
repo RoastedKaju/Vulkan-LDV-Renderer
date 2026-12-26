@@ -50,6 +50,8 @@ namespace lets {
         [[nodiscard]] const glm::vec3 &position() const { return position_; }
         [[nodiscard]] float yaw() const { return yaw_; }
         [[nodiscard]] float pitch() const { return pitch_; }
+        [[nodiscard]] float fov() const { return desc_.fov; } // vertical, degrees
+        [[nodiscard]] float near_plane() const { return desc_.near_plane; }
 
     private:
         static float exp_factor(const float rate, const float dt) {

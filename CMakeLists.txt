@@ -107,6 +107,8 @@ target_sources(${PROJECT_NAME} PRIVATE
         "src/LDVmaterial.hpp"
         "src/LDVibl.cpp"
         "src/LDVibl.hpp"
+        "src/LDVcascades.hpp"
+        "src/LDVcascades.cpp"
 
         "src/samples/LDVtriangle.hpp"
         "src/samples/LDVquad.hpp"
@@ -177,7 +179,7 @@ add_slang_shader(${PROJECT_NAME} "triangle.slang" "triangle.spv")
 add_slang_shader(${PROJECT_NAME} "quad.slang" "quad.spv")
 add_slang_shader(${PROJECT_NAME} "mesh.slang" "mesh.spv")
 add_slang_shader(${PROJECT_NAME} "tonemap.slang" "tonemap.spv")
-add_slang_shader(${PROJECT_NAME} "sponza.slang" "sponza.spv")
+add_slang_shader(${PROJECT_NAME} "sponza.slang" "sponza.spv" -entry vsMain -stage vertex -entry fsMain -stage fragment -warnings-disable 39001,41012)
 add_slang_shader(${PROJECT_NAME} "cube_compute.slang" "cube_compute.spv" -entry csMain -stage compute)
 add_slang_shader(${PROJECT_NAME} "skybox.slang" "skybox.spv")
 add_slang_shader(${PROJECT_NAME} "skycube.slang" "skycube.spv")

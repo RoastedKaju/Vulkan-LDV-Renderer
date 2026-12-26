@@ -1,3 +1,5 @@
+#include "cascades.slang"
+
 static const float PI = 3.14159265358979323846;
 
 struct VSIn
@@ -28,8 +30,7 @@ struct FrameData
     float4 iblParams;
     float4 sunDirection;
     float4 sunColor;
-    float4x4 lightViewProj;
-    uint4 shadowInfo;
+    CascadeData cascades;
 };
 
 struct ObjectData
@@ -66,7 +67,6 @@ struct PushConstants
 
 [[vk::binding(0, 0)]] Texture2D textures[];
 [[vk::binding(1, 0)]] SamplerState samplers[];
-[[vk::binding(1, 0)]] SamplerComparisonState comparisonSamplers[];
 
 [[vk::binding(0, 1)]] SamplerCube irradianceMap;
 [[vk::binding(1, 1)]] SamplerCube prefilteredMap;
@@ -156,20 +156,6 @@ float3 getWorldNormal(VSOut input, float3 normalTexel, bool frontFacing)
     return normalize(t * nTS.x + b * nTS.y + ng * nTS.z);
 }
 
-float getShadow(float3 worldPos)
-{
-    float4 clip = mul(pc.frame->lightViewProj, float4(worldPos, 1.0));
-    float3 ndc = clip.xyz / clip.w;
-    if (ndc.z <= 0.0 || ndc.z >= 1.0)
-    {
-        return 1.0;
-    }
-
-    // y is flipped because of your negative viewport
-    float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-    return textures[pc.frame->shadowInfo.x].SampleCmpLevelZero(comparisonSamplers[pc.frame->shadowInfo.y], uv, ndc.z);
-}
-
 
 [shader("fragment")]
 float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
@@ -177,8 +163,7 @@ float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
     Material m = pc.material;
     SamplerState smp = samplers[pc.sampler];
 
-    float4 baseColor = textures[m.baseColorTexture].Sample(smp,
-        input.uv) * m.baseColorFactor * input.color;
+    float4 baseColor = textures[m.baseColorTexture].Sample(smp, input.uv) * m.baseColorFactor * input.color;
     float3 mr = textures[m.metallicRoughnessTexture].Sample(smp, input.uv).rgb;
     float3 normalTexel = textures[m.normalTexture].Sample(smp, input.uv).rgb;
     float ao = textures[m.occlusionTexture].Sample(smp, input.uv).r;
@@ -228,10 +213,10 @@ float4 fsMain(VSOut input, bool isFront : SV_IsFrontFace) : SV_Target
     float3 irradiance = irradianceMap.Sample(N).rgb;
     float3 prefiltered = prefilteredMap.SampleLevel(R, roughness * pc.frame->iblParams.x).rgb;
 
-    float3 indirect =
-    (irradiance * diffuseColor *(1.0 - specAlbedo) + prefiltered * specAlbedo) * occlusion * pc.frame->iblParams.y;
+    float3 indirect = (irradiance * diffuseColor *(1.0 - specAlbedo) + prefiltered * specAlbedo) * occlusion * pc.frame->iblParams.y;
 
-    float shadow = getShadow(input.worldPos);
+    float viewDepth = -mul(pc.frame->view, float4(input.worldPos, 1.0)).z;
+    float shadow = getCascadeShadow(pc.frame->cascades, input.worldPos, viewDepth);
 
     float3 color = direct * shadow + indirect + emissive;
     return float4(color, 1.0);
